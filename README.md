@@ -2,7 +2,7 @@
 
 香港右軚私家車泊車練習：L位（垂直）／S位（路邊）、左／右、前波／後波入位。
 
-網上直接玩：https://kenchow123.github.io/parking-simulator/
+網上直接玩：https://kenchow123.github.io/Parking-simulator/
 
 ## 功能
 
