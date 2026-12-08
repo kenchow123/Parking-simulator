@@ -1,0 +1,886 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>學渣泊車 Simulator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+HK:wght@400;500;700;900&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a patient driving-school coach — plain Cantonese, exact numbers, no fuss
+   IDEA: the test-centre practice ground seen from the examiner's tower, with an L-plate scorecard
+   PICTURE: the live top-down ground — asphalt, white bays, orange cones, the learner car and its paths
+   COLOUR/TYPE: asphalt grey field, white paper cards, L-plate red accent, cone orange; Noto Sans HK
+   LAYOUT: scenario bar, ground + scorecard side by side, wheel and pedals under the ground; stacks below 900px */
+:root{color-scheme:light dark;--bg:light-dark(#e8e6df,#131518);--pan:light-dark(#fff,#1d2024);--ink:light-dark(#16181b,#ecebe6);--mute:light-dark(#5a5e65,#9da3aa);--ln:light-dark(#dad7cf,#31353b);--chip:light-dark(#f1efe9,#272b30);--red:#d7261e;--cone:#ff6a13;--good:light-dark(#1764a6,#71b6ff);--warn:light-dark(#9a5a00,#ffb560)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans HK",system-ui,sans-serif;overflow-x:clip;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+button{font:inherit;color:inherit;touch-action:manipulation}
+:focus-visible{outline:3px solid var(--cone);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.top{display:flex;align-items:center;gap:14px;padding:18px max(3vw,14px) 4px;max-width:1500px}
+.lp{width:48px;height:48px;flex:none;border:3px solid #111;border-radius:7px;background:#fff;display:grid;place-items:center;color:var(--red);font:900 36px/1 "Noto Sans HK",sans-serif;box-shadow:0 3px 0 rgba(0,0,0,.2)}
+h1{margin:0;font-size:clamp(24px,3.4vw,36px);line-height:1.05;font-weight:900;text-wrap:balance}
+.top p{margin:3px 0 0;color:var(--mute);font-size:14px}
+</style>
+<header class="top"><div class="lp" aria-hidden="true">L</div><div><h1>學渣泊車 Simulator</h1><p>左右 L位／S位 · 前波／後波入位 · 香港右軚車俯視練習</p></div></header>
+
+<style>
+.bar{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;padding:10px max(3vw,14px) 12px;max-width:1500px}
+.seg{display:inline-flex;align-items:center;background:var(--chip);border:1px solid var(--ln);border-radius:11px;padding:3px}
+.seg>span{font-size:13px;color:var(--mute);padding:0 8px 0 6px}
+.seg button{border:0;background:none;padding:6px 12px;min-height:40px;border-radius:8px;cursor:pointer;font-weight:500;white-space:nowrap}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg);font-weight:700}
+.seg button:disabled{opacity:.35;cursor:not-allowed}
+.act{display:flex;gap:8px;margin-left:auto}
+.btn{border:1px solid var(--ln);background:var(--pan);border-radius:11px;padding:8px 16px;min-height:44px;cursor:pointer;font-weight:700;white-space:nowrap}
+.btn.pri{background:var(--red);border-color:var(--red);color:#fff}
+@media(max-width:600px){.act{margin-left:0;width:100%}.act .btn{flex:1}}
+</style>
+<nav class="bar" aria-label="題目設定">
+  <div class="seg" data-k="type"><span>車位</span><button data-v="L">L位 垂直</button><button data-v="S">S位 路邊</button></div>
+  <div class="seg" data-k="s"><span>方向</span><button data-v="1">左</button><button data-v="-1">右</button></div>
+  <div class="seg" data-k="mode"><span>入位</span><button data-v="rev">後波 倒入</button><button data-v="fwd">前波 車頭入</button></div>
+  <div class="seg" data-k="size"><span>闊度</span><button data-v="easy">闊</button><button data-v="std">標準</button><button data-v="exam">窄</button></div>
+  <div class="seg"><span>視角</span><button data-view="split">分屏</button><button data-view="car">車內</button><button data-view="top">俯視</button></div>
+  <div class="act"><button class="btn" id="bReset">重新開始</button><button class="btn" id="bDemo">▶ 示範</button><button class="btn" id="bPause">暫停</button><button class="btn" id="bRew">倒帶 3 秒</button><button class="btn pri" id="bDrive">全螢幕揸車</button></div>
+</nav>
+
+<style>
+.main{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px;padding:0 max(3vw,14px) 32px;max-width:1500px}
+@media(max-width:900px){.main{grid-template-columns:minmax(0,1fr)}}
+.fig{position:relative;height:clamp(340px,60vh,700px);border-radius:16px;overflow:hidden;background:#a7a296;touch-action:none;display:grid;grid-template-rows:minmax(0,1fr)}
+.fig.split{height:clamp(500px,80vh,900px);grid-template-rows:minmax(0,56fr) minmax(0,44fr)}
+.fig.top .p3,.fig.car .p2,.fig.split .hud,.fig.car .hud{display:none}
+.pane{position:relative;min-height:0;overflow:hidden}
+.pane canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.p3{background:#cfe0ea;cursor:grab;touch-action:none}
+.p3:active{cursor:grabbing}
+#o3{pointer-events:none}
+.split .p2{border-top:3px solid #15171a}
+.msg3{position:absolute;inset:0;display:grid;place-items:center;color:#15171a;font-weight:700;font-size:15px;text-align:center;padding:20px}
+.look{position:absolute;right:10px;bottom:10px;display:flex;gap:4px}
+.look button{border:0;border-radius:9px;background:rgba(14,16,19,.72);color:#fff;min-height:38px;padding:4px 11px;font-size:13px;font-weight:700;cursor:pointer}
+.look button[aria-pressed=true]{background:#fff;color:#111}
+@media(max-width:600px){.fig.split{height:66vh;min-height:480px}}
+.hud{position:absolute;left:10px;top:10px;display:flex;gap:8px;pointer-events:none}
+.chip{background:rgba(14,16,19,.8);color:#fff;border-radius:10px;padding:6px 11px;font-size:13px;line-height:1.25}
+.chip b{display:block;font-size:26px;font-weight:900;font-variant-numeric:tabular-nums}
+.chip b.r{color:#ff8a80}
+.toasts{position:absolute;right:10px;top:10px;display:flex;flex-direction:column;gap:6px;align-items:flex-end;pointer-events:none;max-width:70%}
+.toast{background:rgba(14,16,19,.88);color:#fff;padding:7px 12px;border-radius:9px;font-size:14px;animation:fd 2.6s forwards}
+.toast.bad{background:var(--red)}
+@keyframes fd{0%{opacity:0;transform:translateY(-4px)}6%,85%{opacity:1;transform:none}100%{opacity:0}}
+.banner{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);background:var(--cone);color:#111;font-weight:700;padding:7px 16px;border-radius:999px;font-size:14px;display:none;white-space:nowrap}
+.legend{position:absolute;left:10px;bottom:10px;font-size:12px;color:#fff;background:rgba(14,16,19,.7);border-radius:8px;padding:4px 9px;pointer-events:none}
+.legend i{display:inline-block;width:14px;height:3px;border-radius:2px;vertical-align:middle;margin:0 4px 0 8px}
+.legend i:first-child{margin-left:0}
+@media(max-width:600px){.legend{display:none}}
+</style>
+<main class="main">
+<style>
+.mini,.sheet{display:none}
+.steer{display:none;position:relative;height:62px;touch-action:none;-webkit-user-select:none;user-select:none;cursor:pointer;grid-column:1/-1;outline-offset:4px}
+body.easy .steer{display:block}body.easy .wheel{display:none}
+.st-track{position:absolute;left:34px;right:34px;top:30px;height:14px;margin-top:-7px;border-radius:7px;background:var(--chip);border:1px solid var(--ln)}
+.st-fill{position:absolute;top:2px;bottom:2px;border-radius:5px;background:var(--cone)}
+.st-tk{position:absolute;top:-5px;bottom:-5px;width:2px;margin-left:-1px;background:var(--ln)}.st-tk.c{background:var(--mute);top:-9px;bottom:-9px}
+.st-lb{position:absolute;top:-27px;transform:translateX(-50%);font-size:12px;font-weight:700;color:var(--mute);white-space:nowrap}
+.st-knob{position:absolute;top:30px;width:68px;height:44px;margin:-22px 0 0 -34px;border-radius:12px;background:var(--ink);color:var(--bg);display:grid;place-items:center;font-weight:800;font-size:14px;box-shadow:0 2px 8px rgba(0,0,0,.3);pointer-events:none;white-space:nowrap}
+body.drive .st-track{background:#2a2e34;border-color:#3a3f46}body.drive .st-lb{color:#aab}body.drive .st-knob{background:#fff;color:#111}
+body.drive.easy .steer{grid-row:1}body.drive.easy .wbox,body.drive.easy .pbox{grid-row:2}
+body.easy .ped#pT.on{background:var(--good);border-color:var(--good);color:#fff}
+.wheel,.lk,.gear,.peds,.look{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+body.drive,html:has(body.drive){overflow:hidden}
+body.drive #stage{position:fixed;inset:0;z-index:50;background:#0e1013;display:grid;grid-template-rows:auto minmax(0,1fr) auto;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+body.drive .mini{display:flex;gap:6px;align-items:center;padding:6px 8px;overflow-x:auto;z-index:3}
+.mini button{flex:none;border:0;border-radius:9px;background:#2a2e34;color:#fff;min-height:40px;padding:4px 12px;font-size:14px;font-weight:700;white-space:nowrap;cursor:pointer}
+.mini button.pri{background:var(--red)}
+body.drive .fig{height:auto;min-height:0;border-radius:0}
+body.drive .legend{display:none}
+body.drive .ctl{margin:0;border-radius:0;border:0;border-top:1px solid #2a2e34;background:#16181c;color:#fff;padding:8px 10px;grid-template-columns:auto minmax(0,1fr) auto}
+body.drive .ctl .mid{display:none}
+body.drive .wbox{grid-column:1}body.drive .pbox{grid-column:3}
+body.drive .wheel{color:#f2f2f2;width:108px;height:108px}
+body.drive .lk button,body.drive .gear button,body.drive .ped{background:#2a2e34;color:#fff;border-color:#3a3f46}
+body.drive .gear button[aria-pressed=true],body.drive .ped.on{background:#fff;color:#111}
+body.drive #pB.on{background:var(--red);color:#fff}
+body.drive .sheet.on{display:grid;position:absolute;inset:0;place-items:center;background:rgba(0,0,0,.55);z-index:6;padding:16px}
+.sheet-card{background:var(--pan);color:var(--ink);border-radius:16px;padding:6px 18px 16px;width:min(420px,100%);max-height:88%;overflow:auto}
+.sheet-act{display:flex;gap:8px;margin-top:14px}.sheet-act .btn{flex:1}
+@media (orientation:landscape){
+  body.drive #stage{grid-template-rows:minmax(0,1fr)}
+  body.drive .mini{position:absolute;top:calc(env(safe-area-inset-top) + 8px);right:calc(env(safe-area-inset-right) + 8px);padding:0;max-width:60%}
+  body.drive .fig.split{grid-template-rows:minmax(0,1fr);grid-template-columns:minmax(0,56fr) minmax(0,44fr)}
+  body.drive .split .p2{border-top:0;border-left:3px solid #15171a}
+  body.drive .ctl{position:absolute;left:env(safe-area-inset-left);right:env(safe-area-inset-right);bottom:env(safe-area-inset-bottom);background:none;border:0;pointer-events:none;align-items:end;padding:8px 10px}
+  body.drive .ctl>*{pointer-events:auto}
+  body.drive .wheel{filter:drop-shadow(0 2px 4px rgba(0,0,0,.7))}
+  body.drive .lk button,body.drive .gear button,body.drive .ped{background:rgba(20,22,26,.78)}
+  body.drive .toasts{top:58px}
+  body.drive .look{left:10px;right:auto;top:40px;bottom:auto;flex-direction:column}
+  body.drive.easy .ctl{grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto;column-gap:16px;row-gap:6px}
+  body.drive.easy .wbox{grid-column:1;grid-row:1;flex-direction:row;align-items:center}
+  body.drive.easy .lk{flex-direction:row}
+  body.drive.easy .steer{grid-column:1;grid-row:2}
+  body.drive.easy .pbox{grid-column:2;grid-row:1/3}
+  body.drive .st-track{background:rgba(20,22,26,.78)}
+  body.drive .wbox{flex-direction:row;align-items:flex-end;gap:8px}
+  body.drive .lk{flex-direction:column}
+  body.drive .lk button{min-height:34px}
+}
+.sheet-act{position:sticky;bottom:0;background:var(--pan);padding:8px 0 2px}
+@media (orientation:landscape) and (max-height:500px){.sheet-card{width:min(640px,100%)}.sheet .ev{columns:2;column-gap:18px}.sheet .verdict b{font-size:26px}.sheet .verdict{margin-top:10px}}
+</style>
+<div id="stage">
+  <div class="mini" id="mini"><button id="mExit" aria-label="離開全螢幕">✕</button><button class="pri" id="mCheck">泊好・檢查</button><button id="mPause">暫停</button><button id="mRew" aria-label="倒帶 3 秒">倒帶</button><button id="mReset">重來</button><button id="mDemo">示範</button><button id="mView">分屏</button></div>
+  <div class="fig split" id="fig">
+    <div class="pane p3" id="p3"><canvas id="c3" aria-label="車內司機位視角，可以拖動轉頭望"></canvas><canvas id="o3"></canvas><div class="msg3" id="msg3">載入緊車內視角…</div>
+      <div class="look"><button data-look="0">望前</button><button data-look="155">回頭望後</button></div></div>
+    <div class="pane p2"><canvas id="cv" aria-label="泊車場地俯視圖"></canvas>
+    <div class="legend" id="legend"><i style="background:#5ad1ff"></i>後轆軌跡<i style="background:#ffd24a"></i>車角軌跡<i style="background:#fff;opacity:.7"></i>建議路線</div></div>
+    <div class="hud"><div class="chip">波<b id="hG">D</b></div><div class="chip">車速<b id="hS">0.0</b></div></div>
+    <div class="toasts" id="toasts" aria-live="polite"></div>
+    <div class="banner" id="banner"></div>
+    <div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-label="檢查結果"><div class="sheet-card"><div id="sheetBody"></div><div class="sheet-act"><button class="btn" id="sClose">繼續揸</button><button class="btn pri" id="sAgain">再嚟一次</button></div></div></div>
+  </div>
+
+<style>
+.ctl{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:14px;margin-top:12px;background:var(--pan);border:1px solid var(--ln);border-radius:16px;padding:12px 14px}
+.wbox{display:flex;flex-direction:column;align-items:center;gap:6px}
+.wheel{width:124px;height:124px;touch-action:none;cursor:grab;user-select:none;color:var(--ink)}
+.wheel:active{cursor:grabbing}
+.lk{display:flex;gap:4px}
+.lk button,.gear button{border:1px solid var(--ln);background:var(--chip);border-radius:9px;min-height:40px;padding:4px 9px;cursor:pointer;font-size:14px;font-weight:700;white-space:nowrap}
+.mid .big{font-size:24px;font-weight:900;line-height:1.1;font-variant-numeric:tabular-nums}
+.mid .sub{color:var(--mute);font-size:14px}
+.keys{font-size:13px;color:var(--mute);margin:8px 0 0}
+.pbox{display:flex;flex-direction:column;gap:8px;align-items:stretch}
+.gear{display:flex;gap:4px}
+.gear button{flex:1;min-height:44px}
+.gear button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.peds{display:flex;gap:8px}
+.ped{flex:1;min-width:70px;min-height:64px;border-radius:12px;border:1px solid var(--ln);background:var(--chip);font-weight:900;font-size:20px;cursor:pointer;user-select:none;touch-action:none;-webkit-touch-callout:none}
+.ped.on{background:var(--ink);color:var(--bg)}
+#pB.on{background:var(--red);border-color:var(--red);color:#fff}
+@media(max-width:600px){.ctl{grid-template-columns:auto minmax(0,1fr)}.mid{grid-column:1/-1;order:-1}.keys{display:none}}
+</style>
+  <div class="ctl">
+    <div class="steer" id="steer" role="slider" aria-label="軚盤橫拉條：拉去左扭左，拉去右扭右" aria-valuemin="-1.5" aria-valuemax="1.5" aria-valuenow="0">
+      <div class="st-track" id="stTrack"><div class="st-fill" id="stFill"></div><i class="st-tk" style="left:0%"></i><i class="st-tk" style="left:16.67%"></i><i class="st-tk" style="left:33.33%"></i><i class="st-tk c" style="left:50%"></i><i class="st-tk" style="left:66.67%"></i><i class="st-tk" style="left:83.33%"></i><i class="st-tk" style="left:100%"></i>
+        <b class="st-lb" style="left:0%">盡左</b><b class="st-lb" style="left:50%">正</b><b class="st-lb" style="left:100%">盡右</b></div>
+      <div class="st-knob" id="stKnob"><span id="stTxt">正</span></div>
+    </div>
+    <div class="wbox">
+      <svg class="wheel" id="wheel" viewBox="-60 -60 120 120" role="img" aria-label="軚盤，拖住轉圈嚟扭軚">
+        <g id="wg"><circle r="49" fill="none" stroke="currentColor" stroke-width="10"/><path d="M-44 6 L-12 3 M12 3 L44 6 M0 13 L0 45" stroke="currentColor" stroke-width="8" stroke-linecap="round" fill="none"/><circle r="14" fill="currentColor"/><circle cy="-49" r="6" fill="#d7261e"/></g>
+      </svg>
+      <div class="lk"><button id="bLL">扭盡左</button><button id="bLC">回正</button><button id="bLR">扭盡右</button></div>
+    </div>
+    <div class="mid"><div class="big" id="wTxt">軚盤正中</div><div class="sub" id="fTxt">前轆 0°</div>
+      <p class="keys">鍵盤：← → 扭軚 · ↑ 油 · ↓ 或 空白 掣 · G 轉波 · Q／E 扭盡左／右 · X 回正 · Enter 檢查 · P 暫停 · Z 倒帶 · N 重來</p></div>
+    <div class="pbox"><div class="gear"><button data-g="D">D 前波</button><button data-g="R">R 後波</button></div>
+      <div class="peds"><button class="ped" id="pB">掣</button><button class="ped" id="pT">油</button></div></div>
+  </div>
+</div>
+
+<style>
+.side{display:flex;flex-direction:column;gap:12px}
+.card{background:var(--pan);border:1px solid var(--ln);border-radius:16px;padding:14px 16px}
+.card h2{margin:0 0 6px;font-size:17px;font-weight:900}
+.row{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px dashed var(--ln);font-size:15px}
+.row:last-child{border-bottom:0}
+.row b{font-variant-numeric:tabular-nums;white-space:nowrap}
+.row.bad b{color:var(--red)}
+.wide{width:100%;margin-top:10px}
+.verdict{display:flex;align-items:baseline;gap:10px;margin-top:14px}
+.verdict b{font-size:34px;font-weight:900;line-height:1}
+.verdict span{color:var(--mute);font-size:14px}
+.verdict.ok b{color:var(--good)}.verdict.ng b{color:var(--red)}
+.ev{list-style:none;margin:8px 0 0;padding:0;font-size:14px}
+.ev li{display:flex;gap:8px;padding:3px 0}
+.ev i{font-style:normal;width:1.2em;flex:none;text-align:center}
+.ev .s2{color:var(--red);font-weight:700}.ev .s1{color:var(--warn)}
+#steps{margin:0;padding-left:1.4em;font-size:15px}
+#steps li{padding:5px 6px;border-radius:8px}
+#steps li.on{background:color-mix(in srgb,var(--cone) 22%,transparent)}
+.note{font-size:13px;color:var(--mute);margin:10px 0 0}
+.note a{color:inherit}
+.tg{display:grid;grid-template-columns:1fr 1fr;gap:2px 12px}
+.tg label{display:flex;align-items:center;gap:8px;min-height:38px;font-size:15px;cursor:pointer}
+.tg input{width:20px;height:20px;accent-color:var(--red)}
+.sl{display:grid;grid-template-columns:5.5em minmax(0,1fr) 5em;align-items:center;gap:10px;margin-top:6px;font-size:15px}
+.sl input{accent-color:var(--red);width:100%}
+.sl output{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+body.exam .aid{opacity:.4;pointer-events:none}
+details.card summary{cursor:pointer;font-weight:700}
+</style>
+<aside class="side">
+  <section class="card"><h2>評分表</h2><div id="score"></div><button class="btn pri wide" id="bCheck">泊好・檢查（Enter）</button><div id="result" aria-live="polite"></div></section>
+  <section class="card"><h2>距離（即時）</h2><div id="dist"></div></section>
+  <section class="card"><h2>步驟</h2><ol id="steps"></ol>
+    <p class="note">考試要求參考運輸署<a href="https://www.td.gov.hk/filemanager/tc/publication/guide%20to%20pc%20&%20lgv%20driving%20test_chi_202511.pdf">私家車駕駛考試指引</a>：一次過倒入指定車位、唔可以碰膠筒／石壆、泊好後車身唔可以騎線、車轆唔可以掂線、唔好重複停定扭軚。</p></section>
+  <section class="card"><h2>設定</h2>
+    <div class="tg">
+      <label class="aid"><input type="checkbox" data-o="pred">軌跡預測</label>
+      <label class="aid"><input type="checkbox" data-o="ref">參考線</label>
+      <label class="aid"><input type="checkbox" data-o="hint">起軚提示</label>
+      <label class="aid"><input type="checkbox" data-o="trail">車轍</label>
+      <label><input type="checkbox" data-c="nb">隔籬有車</label>
+      <label><input type="checkbox" data-o="follow">跟車鏡頭</label>
+      <label><input type="checkbox" data-o="exam">考試模式</label>
+      <label><input type="checkbox" data-o="mtilt">側鏡向下睇地</label>
+      <label><input type="checkbox" data-o="easy">易控制模式</label>
+    </div>
+    <label class="sl">最高車速<input type="range" id="oV" min="2" max="8" step="1"><output id="oVo"></output></label>
+    <label class="sl">軚速<input type="range" id="oR" min="0.5" max="1.5" step="0.25"><output id="oRo"></output></label>
+    <p class="note">車輛按一般私家車估算：長 4.4 m、闊 1.76 m、軸距 2.65 m、扭盡軚 1.5 圈、最細轉彎半徑約 5.3 m。參考點因車而異，以教練教法為準。車內畫面可以拖動轉頭望；「側鏡向下」即係好多人倒車時將兩邊鏡調低，方便睇白線同後轆。</p></section>
+</aside>
+</main>
+
+<script>
+{
+const D2R=Math.PI/180,DT=1/120;
+const CAR={wb:2.65,rOH:0.85,fOH:0.9,W:1.76,tr:1.52,wd:0.64,ww:0.21,maxD:35*D2R,lock:540,sh:1.1,mir:1.95};
+CAR.cx=(CAR.wb+CAR.fOH-CAR.rOH)/2;
+const R0=CAR.wb/Math.tan(CAR.maxD);
+const wrap=a=>{while(a>Math.PI)a-=2*Math.PI;while(a<-Math.PI)a+=2*Math.PI;return a};
+const toW=(s,lx,ly)=>{const c=Math.cos(s.th),n=Math.sin(s.th);return[s.x+lx*c-ly*n,s.y+lx*n+ly*c]};
+const toL=(s,X,Y)=>{const c=Math.cos(s.th),n=Math.sin(s.th),dx=X-s.x,dy=Y-s.y;return[dx*c+dy*n,-dx*n+dy*c]};
+const body=s=>{const h=CAR.W/2,f=CAR.wb+CAR.fOH;return[toW(s,-CAR.rOH,-h),toW(s,f,-h),toW(s,f,h),toW(s,-CAR.rOH,h)]};
+const dlt=s=>s.sw/CAR.lock*CAR.maxD;
+function wheelAng(s,ly){const d=dlt(s);if(Math.abs(d)<1e-4)return 0;return Math.atan(CAR.wb/(CAR.wb/Math.tan(d)-ly))}
+function wheels(s){return[[0,-1,0],[0,1,0],[CAR.wb,-1,1],[CAR.wb,1,1]].map(([lx,sd,f])=>{const ly=sd*CAR.tr/2,a=s.th+(f?wheelAng(s,ly):0),c=Math.cos(a),n=Math.sin(a),[x,y]=toW(s,lx,ly),hx=CAR.wd/2,hy=CAR.ww/2;return[[-hx,-hy],[hx,-hy],[hx,hy],[-hx,hy]].map(([u,v])=>[x+u*c-v*n,y+u*n+v*c])})}
+
+function step(s,inp,dt,rate){
+  if(inp.ax){s.sw+=inp.ax*rate*dt;inp.tgt=null}
+  else if(inp.tgt!=null){const d=inp.tgt-s.sw,m=rate*dt;s.sw+=Math.abs(d)<=m?d:Math.sign(d)*m}
+  s.sw=Math.max(-CAR.lock,Math.min(CAR.lock,s.sw));
+  const dir=s.gear==='D'?1:s.gear==='R'?-1:0;
+  const app=(v,t,a)=>Math.abs(t-v)<=a*dt?t:v+Math.sign(t-v)*a*dt;
+  if(inp.brake)s.v=app(s.v,0,5);
+  else if(inp.thr&&dir)s.v=s.v*dir<-0.001?app(s.v,0,5):app(s.v,dir*inp.vt,1.0);
+  else s.v=app(s.v,0,1.2);
+  s.x+=s.v*Math.cos(s.th)*dt;s.y+=s.v*Math.sin(s.th)*dt;s.th+=s.v/CAR.wb*Math.tan(dlt(s))*dt;
+}
+
+const rp=r=>[[r.x0,r.y0],[r.x1,r.y0],[r.x1,r.y1],[r.x0,r.y1]];
+function sat(a,b){for(const p of[a,b])for(let i=0;i<p.length;i++){const q=p[(i+1)%p.length],nx=p[i][1]-q[1],ny=q[0]-p[i][0];let a0=1e9,a1=-1e9,b0=1e9,b1=-1e9;for(const v of a){const d=v[0]*nx+v[1]*ny;if(d<a0)a0=d;if(d>a1)a1=d}for(const v of b){const d=v[0]*nx+v[1]*ny;if(d<b0)b0=d;if(d>b1)b1=d}if(a1<b0||b1<a0)return false}return true}
+function circ(o,p){let inside=true;for(let i=0;i<p.length;i++){const a=p[i],b=p[(i+1)%p.length],ex=b[0]-a[0],ey=b[1]-a[1],t=Math.max(0,Math.min(1,((o.x-a[0])*ex+(o.y-a[1])*ey)/(ex*ex+ey*ey))),dx=a[0]+ex*t-o.x,dy=a[1]+ey*t-o.y;if(dx*dx+dy*dy<o.r*o.r)return true;if(ex*(o.y-a[1])-ey*(o.x-a[0])<0)inside=false}return inside}
+const hitTest=(W,p)=>{for(const o of W.obs)if(o.k==='c'?circ(o,p):sat(p,o.pts))return o.n;return null};
+
+function makeWorld(c){
+  const s=c.s,W={...c,lines:[],obs:[],pave:[],cars:[],cones:[],xb:0};
+  const R=(x0,y0,x1,y1)=>({x0:Math.min(x0,x1),y0:Math.min(y0,y1),x1:Math.max(x0,x1),y1:Math.max(y0,y1)});
+  const kerb=(r,n)=>{W.pave.push({r,k:'kerb'});W.obs.push({k:'b',pts:rp(r),n})};
+  const line=(r,t)=>W.lines.push({r,t,pts:rp(r)});
+  const cone=(x,y)=>{W.cones.push({x,y});W.obs.push({k:'c',x,y,r:0.18,n:'膠筒'})};
+  const cols=['#d64541','#2f6fd6','#16a3a3','#2fa36b','#8e44ad'];
+  const pcar=(cx,cy,hor,i)=>{const r=hor?R(cx-2.15,cy-0.875,cx+2.15,cy+0.875):R(cx-0.875,cy-2.15,cx+0.875,cy+2.15);W.cars.push({r,hor,col:cols[i%5]});W.obs.push({k:'b',pts:rp(r),n:'隔籬車'})};
+  if(c.type==='L'){
+    const bw={easy:2.8,std:2.5,exam:2.4}[c.size],bl=5,aw={easy:7,std:6,exam:5.5}[c.size],a=aw/2;
+    Object.assign(W,{bw,bl,aw,a});
+    W.road=R(-40,-s*a,40,s*(a+bl));
+    W.pave.push({r:R(-40,s*(a+bl+0.25),40,s*(a+bl+9)),k:'pave'},{r:R(-40,-s*(a+0.25),40,-s*(a+9)),k:'pave'});
+    kerb(R(-40,s*(a+bl),40,s*(a+bl+0.25)),'後面石壆');
+    kerb(R(-40,-s*a,40,-s*(a+0.25)),'對面石壆');
+    for(let k=-5;k<=6;k++){const x=-bw/2+k*bw;line(R(x-0.05,s*a,x+0.05,s*(a+bl)),k===0||k===1)}
+    line(R(-bw/2-5*bw,s*(a+bl-0.1),bw/2+5*bw,s*(a+bl)),true);
+    W.bay=R(-bw/2,s*a,bw/2,s*(a+bl));
+    W.inner=R(-bw/2+0.05,s*a,bw/2-0.05,s*(a+bl-0.1));
+    W.stopD=a+bl-0.1-0.3;
+    if(c.nb)[-2,-1,1,2].forEach((k,i)=>pcar(k*bw,s*(a+bl-0.3-2.15),false,i+1));
+    if(c.mode==='rev'){cone(-bw/2-0.15,s*(a+0.25));cone(bw/2+0.15,s*(a+0.25))}
+    W.gap={easy:1.3,std:1.5,exam:1.7}[c.size];
+    W.start=c.mode==='rev'?{x:-9,y:s*(a-W.gap-CAR.W/2),th:0}:{x:-11,y:-s*Math.min(1.2,a-1.6),th:0};
+    W.thT=c.mode==='rev'?-s*Math.PI/2:s*Math.PI/2;
+    W.view=R(-12.5,-s*(a+1.2),12.5,s*(a+bl+1.2));
+    W.edges=[{n:'side',ax:0,v:-bw/2,dir:1},{n:'side',ax:0,v:bw/2,dir:-1},{n:c.mode==='rev'?'車尾距底線':'車頭距底線',ax:1,v:s*(a+bl-0.1),dir:-s}];
+  }else{
+    const sl={easy:7.5,std:6.6,exam:6.0}[c.size],pw=2.5,K=4.5,o=3.5;
+    Object.assign(W,{sl,pw,K});
+    W.road=R(-40,-s*o,40,s*K);
+    W.pave.push({r:R(-40,s*(K+0.25),40,s*(K+9)),k:'pave'},{r:R(-40,-s*(o+0.25),40,-s*(o+9)),k:'pave'});
+    kerb(R(-40,s*K,40,s*(K+0.25)),'石壆');
+    kerb(R(-40,-s*o,40,-s*(o+0.25)),'對面石壆');
+    for(const k of[-1,0,1,2]){const x=-sl/2+k*sl;line(R(x-0.05,s*(K-pw),x+0.05,s*K),k===0||k===1)}
+    line(R(-1.5*sl,s*(K-pw),1.5*sl,s*(K-pw+0.1)),true);
+    W.bay=R(-sl/2,s*(K-pw),sl/2,s*K);
+    W.inner=R(-sl/2+0.05,s*(K-pw+0.1),sl/2-0.05,s*K);
+    if(c.nb){pcar(sl/2+0.8+2.15,s*(K-0.25-0.875),true,1);pcar(-(sl/2+0.8+2.15),s*(K-0.25-0.875),true,2)}
+    else for(const x of[-sl/2-0.15,sl/2+0.15])cone(x,s*(K-0.35));
+    W.start={x:-12,y:s*(K-pw-1-CAR.W/2),th:0};
+    W.thT=0;
+    W.view=R(-14.5,-s*(o+0.8),12.5,s*(K+1.5));
+    W.edges=[{n:'車頭距前線',ax:0,v:sl/2,dir:-1},{n:'車尾距後線',ax:0,v:-sl/2,dir:1},{n:'距石壆',ax:1,v:s*K,dir:-s},{n:'距外線',ax:1,v:s*(K-pw+0.1),dir:s}];
+  }
+  const B=W.inner;W.bc=[(B.x0+B.x1)/2,(B.y0+B.y1)/2];
+  W.ideal=c.mode==='rev'?1:0;
+  return W;
+}
+
+function clearances(W,s){
+  const bp=body(s);
+  return W.edges.map(e=>{let d=1e9;for(const p of bp)d=Math.min(d,(p[e.ax]-e.v)*e.dir);let n=e.n;if(n==='side')n=(toL(s,e.v,W.bc[1])[1]>0?'左':'右')+'邊白線';return{n,d}});
+}
+
+function evaluate(W,s,log,exam){
+  const B=W.inner,bp=body(s),e=1e-6,E=[];
+  const inBay=bp.every(([x,y])=>x>=B.x0-e&&x<=B.x1+e&&y>=B.y0-e&&y<=B.y1+e);
+  const touch=wheels(s).some(w=>W.lines.some(l=>l.t&&sat(w,l.pts)));
+  const dth=wrap(s.th-W.thT)/D2R;
+  const off=-toL(s,W.bc[0],W.bc[1])[1];
+  const add=(sev,t)=>E.push({sev,t});
+  if(Math.abs(dth)>60)add(2,W.type==='L'?`車頭方向錯（呢題要${W.mode==='rev'?'後波倒入':'前波車頭入'}）`:'車身方向錯');
+  const hs={};for(const h of log.hits)hs[h]=(hs[h]||0)+1;
+  for(const h in hs)add(2,`碰到${h}${hs[h]>1?' ×'+hs[h]:''}`);
+  if(!log.hits.length)add(0,'無碰到膠筒／石壆／車');
+  add(inBay?0:2,inBay?'成架車喺車位內':'車身未完全入位／騎咗線');
+  add(touch?2:0,touch?'車轆掂到白線':'車轆無掂線');
+  if(log.dead)add(exam&&log.dead>=2?2:1,`停定扭軚（扭死軚）×${log.dead}`);
+  const corr=Math.max(0,log.dir-W.ideal);
+  if(corr)add(exam?2:1,`未能一次過入位（多咗 ${corr} 次前後轉波）`);
+  else if(log.dir>=W.ideal)add(0,'一次過入位');
+  if(Math.abs(dth)<=60)add(Math.abs(dth)>3?1:0,Math.abs(dth)>3?`車身斜咗 ${Math.abs(dth).toFixed(1)}°`:`車身夠正（${Math.abs(dth).toFixed(1)}°）`);
+  add(Math.abs(off)>0.25?1:0,Math.abs(off)>0.25?`唔置中：偏${off>0?'左':'右'} ${Math.round(Math.abs(off)*100)} cm`:`夠置中（${Math.round(Math.abs(off)*100)} cm）`);
+  if(Math.abs(s.v)>0.01)add(1,'未停定車');
+  return{pass:!E.some(x=>x.sev===2),E,dth,off};
+}
+
+function ctrl(W,P,o){
+  const s=W.s,k=W.type+W.mode,m={ph:0,th0:0,done:false,stop:null,turn:null,k};
+  const dep=(st,lx)=>s*toW(st,lx,0)[1];
+  const pr=st=>(W.mode==='rev'?m.th0-st.th:st.th-m.th0)*s/D2R;
+  const halt=(st,inp,next,g)=>{inp.brake=1;if(Math.abs(st.v)<1e-3){st.v=0;m.ph=next;m.th0=st.th;if(g){st.gear=g;m.stop={...st}}else m.done=true}};
+  m.run=(st,inp)=>{
+    inp.ax=0;inp.brake=0;inp.thr=0;inp.vt=o.vt;
+    m.go(st,inp);
+    if(inp.thr&&inp.tgt!=null&&Math.abs(st.sw-inp.tgt)>20)inp.vt=Math.min(inp.vt,o.vt*0.3);
+  };
+  m.go=(st,inp)=>{
+    if(m.ph===0){st.gear='D';inp.tgt=0;inp.thr=1;inp.vt=k==='Lfwd'&&st.x>P[0]-2.5?o.vt:o.va;if(st.x>=P[0]){m.ph=1;m.th0=st.th;m.turn={...st}}return}
+    if(m.ph===9)return halt(st,inp,9,null);
+    if(k==='Lrev'){
+      if(m.ph===1)halt(st,inp,2,'R');
+      else if(m.ph===2){inp.tgt=s*CAR.lock;inp.thr=1;if(pr(st)>=P[1])m.ph=3}
+      else if(m.ph===3){inp.tgt=0;inp.thr=1;if(dep(st,-CAR.rOH)>=W.stopD)m.ph=9}
+    }else if(k==='Lfwd'){
+      if(m.ph===1){inp.tgt=s*CAR.lock;inp.thr=1;if(pr(st)>=P[1])m.ph=2}
+      else if(m.ph===2){inp.tgt=0;inp.thr=1;if(dep(st,CAR.wb+CAR.fOH)>=W.stopD)m.ph=9}
+    }else{
+      if(m.ph===1)halt(st,inp,2,'R');
+      else if(m.ph===2){inp.tgt=s*CAR.lock;inp.thr=1;if(pr(st)>=P[1])m.ph=3}
+      else if(m.ph===3){inp.tgt=-s*CAR.lock;inp.thr=1;if(pr(st)<=P[2])m.ph=4}
+      else if(m.ph===4){inp.tgt=0;inp.thr=1;if(Math.abs(st.sw)<2)m.ph=9}
+    }
+  };
+  return m;
+}
+
+function sim(W,P,st0,o,rec){
+  const st={...st0},inp={tgt:0},m=ctrl(W,P,o),path=[];let hit=null,n=0;
+  while(n<120*90){m.run(st,inp);if(m.done)break;step(st,inp,DT,o.rate);n++;
+    if(rec&&n%8===0)path.push([st.x,st.y]);if(o.col&&!hit)hit=hitTest(W,body(st))}
+  return{st,hit,path,m,n};
+}
+
+function resid(W,st){const c=toW(st,CAR.cx,0),e=wrap(st.th-W.thT)*4;return W.type==='L'?[c[0]-W.bc[0],e]:[c[0]-W.bc[0],c[1]-W.bc[1],e]}
+function lin(A,b){const n=b.length,M=A.map((r,i)=>[...r,b[i]]);for(let i=0;i<n;i++){let p=i;for(let j=i+1;j<n;j++)if(Math.abs(M[j][i])>Math.abs(M[p][i]))p=j;[M[i],M[p]]=[M[p],M[i]];if(Math.abs(M[i][i])<1e-9)return null;for(let j=i+1;j<n;j++){const f=M[j][i]/M[i][i];for(let q=i;q<=n;q++)M[j][q]-=f*M[i][q]}}const x=Array(n).fill(0);for(let i=n-1;i>=0;i--){let t=M[i][n];for(let q=i+1;q<n;q++)t-=M[i][q]*x[q];x[i]=t/M[i][i]}return x}
+function plan(W,st0,o){
+  let P=W.type==='L'?(W.mode==='rev'?[R0-0.4,80]:[-R0-1,80]):[W.sl/2+1.5,45,10];
+  const h=[0.06,1,1],lim=[1.5,12,12],f=p=>resid(W,sim(W,p,st0,o).st),nm=r=>Math.hypot(...r);
+  let r=f(P);
+  for(let it=0;it<14&&nm(r)>0.008;it++){
+    const A=r.map(()=>[]);
+    P.forEach((_,j)=>{const Q=P.slice();Q[j]+=h[j];f(Q).forEach((v,i)=>A[i][j]=(v-r[i])/h[j])});
+    const dp=lin(A,r.map(v=>-v));if(!dp)break;
+    let t=1,done=false;
+    while(t>0.1){const Pn=P.map((p,j)=>p+t*Math.max(-lim[j],Math.min(lim[j],dp[j]))),rn=f(Pn);if(nm(rn)<nm(r)){P=Pn;r=rn;done=true;break}t/=2}
+    if(!done)break;
+  }
+  const fin=sim(W,P,st0,{...o,col:true},true);
+  return{P,fin,err:nm(r),ok:nm(r)<0.06&&!fin.hit};
+}
+
+const $=q=>document.querySelector(q),$$=q=>[...document.querySelectorAll(q)];
+const cfg={type:'L',s:1,mode:'rev',size:'std',nb:false};
+const coarse=matchMedia('(pointer:coarse)').matches;
+const opt={pred:true,ref:true,hint:true,trail:true,follow:false,exam:false,vmax:4,rate:1,view:'split',mtilt:true,easy:coarse};
+try{const sv=JSON.parse(localStorage.getItem('pk-sim')||'null');if(sv){Object.assign(cfg,sv.cfg||{});Object.assign(opt,sv.opt||{})}else opt.follow=innerWidth<640}catch(e){opt.follow=innerWidth<640}
+const save=()=>{try{localStorage.setItem('pk-sim',JSON.stringify({cfg,opt}))}catch(e){}};
+let W,car,log,trail=[],lastTr=null,demo=null,frameN=0,stepOn=-1;
+const inp={tgt:null,ax:0,thr:0,brake:0,vt:1},K={l:0,r:0,u:0,d:0},ped={t:0,b:0,lat:0};
+let pend=null,paused=false,hist=[],tickN=0;
+const side=()=>cfg.s>0?'左':'右',oside=()=>cfg.s>0?'右':'左';
+
+function stepsFor(){
+  const L=side(),O=oside(),k=cfg.type+cfg.mode;
+  if(k==='Lrev')return[
+    `車身同車位口保持約 1.5 米，平行慢駛經過目標車位。`,
+    `後轆過咗目標車位遠邊線大約一個車位（約 2.5 米）就停車 —— 白色虛線車＝建議停車位。`,
+    `入 R 波，一邊慢慢退一邊扭盡${L}軚（慢車快軚），唔好停定喺度扭。`,
+    `睇${L}鏡：車尾轉咗入位、車身就快同白線平行時開始回正軚。`,
+    `直退，兩邊鏡見白線距離差唔多；車尾離底線約 30 cm 停，撳「泊好・檢查」。`];
+  if(k==='Lfwd')return[
+    `先靠${O}邊行，同車位口拉開距離，留位畀車頭轉入。`,
+    `膊頭大約對正前一個車位中間（離近邊線約 2 米）就開始扭盡${L}軚 —— 白色虛線車＝建議起軚位。`,
+    `留意${L}邊後轆同車身：內輪差令後轆行得比車頭更入，同時睇住${O}邊車頭唔好掃到遠邊。`,
+    `車身就快同白線平行就回正直入；車頭離底線約 30 cm 停，撳「泊好・檢查」。`];
+  return[
+    `同車位外線保持約 1 米，平行慢駛經過車位。`,
+    `車尾過咗車位前線大約 1 米（後轆過咗約 2 米）就停 —— 白色虛線車＝建議停車位。`,
+    `入 R 波，慢退同時扭盡${L}軚，車尾擺向石壆；車身轉到大約 45°。`,
+    `扭盡${O}軚（反方向）繼續慢退，車頭會擺返入位。`,
+    `車身同石壆平行就回正停車；撳「泊好・檢查」。`];
+}
+const stepMap={Lrev:{0:0,1:1,2:2,3:3,9:4},Lfwd:{0:0,1:1,2:3,9:3},Srev:{0:0,1:1,2:2,3:3,4:4,9:4}};
+
+function syncUI(){
+  $$('.seg[data-k]').forEach(sg=>sg.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(String(cfg[sg.dataset.k])===b.dataset.v))));
+  const fb=$('.seg[data-k=mode] [data-v=fwd]');fb.disabled=cfg.type==='S';fb.title=cfg.type==='S'?'S位實際同考試都係倒後泊入':'';
+  $$('[data-o]').forEach(i=>i.checked=!!opt[i.dataset.o]);$$('[data-c]').forEach(i=>i.checked=!!cfg[i.dataset.c]);
+  $('#oV').value=opt.vmax;$('#oVo').textContent=opt.vmax+' km/h';$('#oR').value=opt.rate;$('#oRo').textContent=opt.rate+' 圈/秒';
+  document.body.classList.toggle('exam',opt.exam);document.body.classList.toggle('easy',!!opt.easy);$('#legend').style.display=opt.pred&&!opt.exam?'':'none';
+}
+function reset(){
+  if(cfg.type==='S')cfg.mode='rev';
+  W=makeWorld(cfg);car={...W.start,v:0,sw:0,gear:'D'};
+  log={hits:[],dead:0,dir:0,lastSg:0,still:0,psw:0,contact:null};
+  trail=[];lastTr=null;demo=null;inp.tgt=null;banner('');ped.lat=0;pend=null;hist=[];if(paused)pause(false);stepOn=-1;cam.init=false;
+  $('#result').innerHTML='';$('#sheet').classList.remove('on');syncUI();build3D();
+  $('#steps').innerHTML=stepsFor().map((t,i)=>`<li data-i="${i}">${t}</li>`).join('');
+  renderScore();
+}
+
+function tick(){
+  if(demo){demo.run(car,inp);if(demo.done){finishDemo();return}}
+  else{inp.ax=(K.l?1:0)-(K.r?1:0);inp.thr=K.u||ped.t||(opt.easy&&ped.lat)?1:0;inp.brake=K.d||ped.b?1:0;inp.vt=opt.vmax/3.6;
+    if(pend){inp.thr=0;inp.brake=1;if(Math.abs(car.v)<0.01){car.v=0;car.gear=pend;pend=null}}
+    if(++tickN%12===0){hist.push({car:{...car},log:JSON.stringify(log),tl:trail.length});if(hist.length>120)hist.shift()}}
+  const prev={...car};
+  step(car,inp,DT,opt.rate*360);
+  const h=hitTest(W,body(car));
+  if(h){const sw=car.sw;Object.assign(car,prev);car.sw=sw;car.v=0;
+    ped.lat=0;
+    if(!log.contact){log.hits.push(h);toast('撞到'+h+'！','bad');renderScore();if(demo){demo=null;banner('')}}
+    log.contact=h}
+  else log.contact=null;
+  if(!demo)track();else log.psw=car.sw;
+  const c=toW(car,0,0);
+  if(!lastTr||Math.hypot(c[0]-lastTr[0],c[1]-lastTr[1])>0.12){lastTr=c;trail.push([toW(car,0,CAR.tr/2),toW(car,0,-CAR.tr/2),toW(car,CAR.wb,CAR.tr/2),toW(car,CAR.wb,-CAR.tr/2)]);if(trail.length>2500)trail.shift()}
+}
+function track(){
+  const d=Math.abs(car.sw-log.psw);log.psw=car.sw;
+  if(Math.abs(car.v)<0.02){log.still+=d;return}
+  if(log.still>45){log.dead++;toast(`停定扭軚（扭死軚）×${log.dead}`,'bad');renderScore()}
+  log.still=0;
+  const sg=Math.sign(car.v);if(log.lastSg&&sg!==log.lastSg){log.dir++;renderScore()}log.lastSg=sg;
+}
+function setGear(g){
+  stopDemo();ped.lat=0;if(car.gear===g){pend=null;return}
+  if(Math.abs(car.v)>0.05){pend=g;toast(`自動停車，再入 ${g} 波`);return}
+  car.gear=g;car.v=0;pend=null;
+}
+
+function startDemo(){
+  reset();
+  const o={vt:1.0,va:1.8,rate:opt.rate*360};let r=null;
+  for(const d of[0,0.3,-0.3,0.6,-0.6,0.9,-0.9]){const st0={...W.start,y:W.start.y+d,v:0,sw:0,gear:'D'};const p=plan(W,st0,o);if(p.ok){r=p;car={...st0};break}}
+  if(!r){toast(cfg.type==='L'&&cfg.mode==='fwd'?'前波入呢個闊度兼隔籬有車，一次過入唔到（現實都要搓幾次）。試「闊」或者熄「隔籬有車」。':'呢個設定一次過入唔到，試闊啲嘅車位。','bad',5200);return}
+  demo=ctrl(W,r.P,o);banner('示範中 · 撳任何掣接手');
+}
+function finishDemo(){const ev=evaluate(W,car,{hits:log.hits,dead:0,dir:W.ideal},opt.exam);demo=null;banner('');showResult(ev,'示範結果');stepOn=-1}
+function stopDemo(){if(demo){demo=null;banner('');inp.tgt=null;log.psw=car.sw;toast('你接手揸')}}
+
+function check(){
+  stopDemo();ped.lat=0;if(log.still>45){log.dead++;log.still=0}
+  showResult(evaluate(W,car,log,opt.exam),opt.exam?'考試模式結果':'練習結果');renderScore();
+}
+function showResult(ev,title){
+  const html=`<div class="verdict ${ev.pass?'ok':'ng'}"><b>${ev.pass?'合格':'唔合格'}</b><span>${title}</span></div><ul class="ev">${ev.E.map(e=>`<li class="s${e.sev}"><i>${['✓','△','✗'][e.sev]}</i><span>${e.t}</span></li>`).join('')}</ul>`;
+  $('#result').innerHTML=html;
+  if(document.body.classList.contains('drive')){$('#sheetBody').innerHTML=html;$('#sheet').classList.add('on')}
+  else toast(ev.pass?'合格！':'唔合格',ev.pass?'':'bad');
+}
+const rowH=(a,b,bad)=>`<div class="row${bad?' bad':''}"><span>${a}</span><b>${b}</b></div>`;
+function renderScore(){
+  $('#score').innerHTML=rowH('碰撞',log.hits.length+' 次',log.hits.length>0)+rowH('停定扭軚（扭死軚）',log.dead+' 次',log.dead>0)+rowH('前後轉波',`${log.dir} 次（一次過＝${W.ideal}）`,log.dir>W.ideal);
+}
+function renderDist(){
+  if(opt.exam){$('#dist').innerHTML='<p class="note">考試模式唔顯示距離，靠鏡同參考點。</p>';return}
+  const c=toW(car,CAR.cx,0),near=Math.hypot(c[0]-W.bc[0],c[1]-W.bc[1])<7.5,dth=Math.abs(wrap(car.th-W.thT)/D2R);
+  const f=d=>d<0?`出界 ${Math.round(-d*100)} cm`:`${Math.round(d*100)} cm`,on=near&&dth<50;
+  $('#dist').innerHTML=clearances(W,car).map(x=>rowH(on?x.n:x.n.replace(/^[左右]邊/,'兩邊'),on?f(x.d):'—',on&&x.d<0)).join('')+rowH('車身角度差',near?dth.toFixed(1)+'°':'—',false);
+}
+function toast(t,cls='',ms=2600){const b=$('#toasts'),d=document.createElement('div');d.className='toast '+cls;d.textContent=t;d.style.animationDuration=ms+'ms';b.append(d);setTimeout(()=>d.remove(),ms);while(b.children.length>3)b.firstChild.remove()}
+function banner(t){const b=$('#banner');b.textContent=t;b.style.display=t?'block':'none'}
+
+const hintMemo=new Map();
+function planAt(y){
+  const key=[cfg.type,cfg.s,cfg.mode,cfg.size,cfg.nb,y.toFixed(2),opt.vmax,opt.rate].join('|');
+  if(hintMemo.has(key))return hintMemo.get(key);
+  const o={vt:opt.vmax/3.6,va:opt.vmax/3.6,rate:opt.rate*360},r=plan(W,{x:W.start.x,y,th:0,v:o.vt,sw:0,gear:'D'},o);
+  if(hintMemo.size>400)hintMemo.clear();hintMemo.set(key,r);return r;
+}
+function hintNow(){
+  if(!opt.hint||opt.exam||demo||car.gear!=='D'||log.dir>0||Math.abs(wrap(car.th))>4*D2R||Math.abs(car.sw)>60)return null;
+  const y=Math.round(car.y/0.05)*0.05,r=planAt(y);
+  if(r.ok){const pose=cfg.mode==='rev'?r.fin.m.stop:r.fin.m.turn;return{r,pose,past:car.x>pose.x+0.3}}
+  const toward=planAt(y+cfg.s*0.3).ok,away=planAt(y-cfg.s*0.3).ok;
+  return{r:null,msg:toward?`呢個距離一次過入唔到：行近啲${cfg.type==='S'?'車位外線':'車位'}`:away?`呢個距離一次過入唔到：離遠啲${cfg.type==='S'?'車位外線':'車位口'}`:'呢個位置一次過入唔到，重新開始試下'};
+}
+
+const cv=$('#cv'),g=cv.getContext('2d');let VW=1,VH=1,dpr=1;
+const cam={x:0,y:0,s:20,init:false};
+const ro=new ResizeObserver(()=>{const r=cv.getBoundingClientRect();dpr=Math.min(2,devicePixelRatio||1);VW=Math.max(1,r.width);VH=Math.max(1,r.height);cv.width=Math.round(VW*dpr);cv.height=Math.round(VH*dpr)});ro.observe(cv);
+const sp=(x,y)=>[VW/2+(x-cam.x)*cam.s,VH/2-(y-cam.y)*cam.s];
+function rr(x,y,w,h,r){g.beginPath();g.roundRect?g.roundRect(x,y,w,h,r):g.rect(x,y,w,h)}
+const rect=(r,c)=>{g.fillStyle=c;g.fillRect(r.x0,r.y0,r.x1-r.x0,r.y1-r.y0)};
+function polyline(pts,col,w,dash){if(pts.length<2)return;g.beginPath();g.moveTo(pts[0][0],pts[0][1]);for(const p of pts)g.lineTo(p[0],p[1]);g.strokeStyle=col;g.lineWidth=w;g.setLineDash(dash||[]);g.stroke();g.setLineDash([])}
+function label(x,y,t,bg='rgba(14,16,19,.82)',fg='#fff'){const[px,py]=sp(x,y);g.save();g.setTransform(dpr,0,0,dpr,0,0);g.font='700 13px "Noto Sans HK",sans-serif';const w=g.measureText(t).width+14,X=Math.max(4,Math.min(VW-w-4,px-w/2)),Y=Math.max(4,Math.min(VH-26,py-11));g.fillStyle=bg;rr(X,Y,w,22,6);g.fill();g.fillStyle=fg;g.textBaseline='middle';g.fillText(t,X+7,Y+11);g.restore()}
+
+function drawCar(st,ghost){
+  const f=CAR.wb+CAR.fOH,r=-CAR.rOH,h=CAR.W/2;
+  g.save();g.translate(st.x,st.y);g.rotate(st.th);
+  if(ghost){rr(r,-h,f-r,2*h,0.38);g.fillStyle='rgba(255,255,255,.14)';g.fill();g.setLineDash([0.22,0.14]);g.lineWidth=0.06;g.strokeStyle='rgba(255,255,255,.95)';g.stroke();g.setLineDash([]);g.restore();return}
+  rr(r+0.1,-h-0.12,f-r,2*h,0.38);g.fillStyle='rgba(0,0,0,.3)';g.fill();
+  rr(r,-h,f-r,2*h,0.38);g.fillStyle='#ffc93c';g.fill();g.lineWidth=0.035;g.strokeStyle='#2a2d31';g.stroke();
+  rr(-0.45,-h+0.13,2.85,2*h-0.26,0.32);g.fillStyle='#29333d';g.fill();
+  rr(0.02,-h+0.2,1.72,2*h-0.4,0.16);g.fillStyle='#ffe08a';g.fill();
+  g.fillStyle='#fff3b0';g.fillRect(f-0.1,-h+0.1,0.08,0.36);g.fillRect(f-0.1,h-0.46,0.08,0.36);
+  g.fillStyle=st.gear==='R'?'#ffffff':'#d7261e';g.fillRect(r+0.02,-h+0.1,0.08,0.4);g.fillRect(r+0.02,h-0.5,0.08,0.4);
+  if(st.gear==='R'){g.fillStyle='rgba(255,255,255,.18)';g.beginPath();g.moveTo(r,-h+0.2);g.lineTo(r-1.4,-h-0.3);g.lineTo(r-1.4,h+0.3);g.lineTo(r,h-0.2);g.fill()}
+  g.fillStyle='#ffc93c';g.strokeStyle='#2a2d31';g.lineWidth=0.03;for(const sd of[1,-1]){g.fillRect(CAR.mir-0.1,sd>0?h-0.02:-h-0.15,0.18,0.17);g.strokeRect(CAR.mir-0.1,sd>0?h-0.02:-h-0.15,0.18,0.17)}
+  for(const px of[f-0.5,r+0.42]){g.fillStyle='#fff';g.fillRect(px-0.17,-0.17,0.34,0.34);g.strokeStyle='#111';g.strokeRect(px-0.17,-0.17,0.34,0.34);g.fillStyle='#d7261e';g.fillRect(px-0.09,-0.11,0.06,0.22);g.fillRect(px-0.09,-0.11,0.18,0.06)}
+  g.fillStyle='#ff6a13';g.beginPath();g.arc(CAR.sh,-0.38,0.11,0,7);g.fill();
+  for(const[lx,sd,fr]of[[0,1,0],[0,-1,0],[CAR.wb,1,1],[CAR.wb,-1,1]]){const ly=sd*CAR.tr/2;g.save();g.translate(lx,ly);g.rotate(fr?wheelAng(st,ly):0);g.fillStyle='rgba(20,22,25,.92)';rr(-CAR.wd/2,-CAR.ww/2,CAR.wd,CAR.ww,0.05);g.fill();g.restore()}
+  g.restore();
+}
+function drawParked(c){const r=c.r,l=c.hor?r.x1-r.x0:r.y1-r.y0;g.save();g.translate((r.x0+r.x1)/2,(r.y0+r.y1)/2);if(!c.hor)g.rotate(Math.PI/2);rr(-l/2,-0.875,l,1.75,0.36);g.fillStyle=c.col;g.fill();g.strokeStyle='rgba(0,0,0,.45)';g.lineWidth=0.03;g.stroke();rr(-l/2+0.7,-0.74,2.6,1.48,0.3);g.fillStyle='rgba(20,26,32,.75)';g.fill();rr(-l/2+1.1,-0.66,1.6,1.32,0.15);g.fillStyle=c.col;g.fill();g.restore()}
+
+function predict(){
+  const dir=car.gear==='D'?1:car.gear==='R'?-1:0;if(!dir)return null;
+  const st={...car},k=Math.tan(dlt(st))/CAR.wb,P={rl:[],rr:[],c:[[],[],[],[]]};
+  for(let i=0;i<=70;i++){P.rl.push(toW(st,0,CAR.tr/2));P.rr.push(toW(st,0,-CAR.tr/2));body(st).forEach((p,j)=>P.c[j].push(p));const ds=0.07*dir;st.x+=ds*Math.cos(st.th);st.y+=ds*Math.sin(st.th);st.th+=ds*k}
+  return P;
+}
+
+function draw(H,P){
+  const t=opt.follow||document.body.classList.contains('drive')&&VW<560?(()=>{const c=toW(car,CAR.cx,0);return{x:c[0],y:c[1],s:Math.min(VW/17,VH/11)}})():(()=>{const V=W.view;return{x:(V.x0+V.x1)/2,y:(V.y0+V.y1)/2,s:Math.min(VW/(V.x1-V.x0),VH/(V.y1-V.y0))}})();
+  if(!cam.init){Object.assign(cam,t);cam.init=true}else{cam.x+=(t.x-cam.x)*0.15;cam.y+=(t.y-cam.y)*0.15;cam.s+=(t.s-cam.s)*0.15}
+  g.setTransform(1,0,0,1,0,0);g.fillStyle='#c4b3a2';g.fillRect(0,0,cv.width,cv.height);
+  const S=cam.s*dpr;g.setTransform(S,0,0,-S,dpr*(VW/2-cam.x*cam.s),dpr*(VH/2+cam.y*cam.s));
+  const vx0=cam.x-VW/2/cam.s,vx1=cam.x+VW/2/cam.s,vy0=cam.y-VH/2/cam.s,vy1=cam.y+VH/2/cam.s;
+  g.strokeStyle='rgba(0,0,0,.07)';g.lineWidth=0.03;g.beginPath();
+  for(let x=Math.floor(vx0/0.6)*0.6;x<vx1;x+=0.6){g.moveTo(x,vy0);g.lineTo(x,vy1)}for(let y=Math.floor(vy0/0.6)*0.6;y<vy1;y+=0.6){g.moveTo(vx0,y);g.lineTo(vx1,y)}g.stroke();
+  rect(W.road,'#41444a');
+  rect(W.bay,'rgba(46,170,100,.55)');
+  for(const p of W.pave)if(p.k==='kerb'){rect(p.r,'#f3c400');g.fillStyle='#1d1d1f';for(let x=Math.floor(vx0);x<vx1;x++)g.fillRect(x+0.5,p.r.y0,0.5,p.r.y1-p.r.y0)}
+  for(const l of W.lines)rect(l.r,'#f1f0ea');
+  for(const c of W.cars)drawParked(c);
+  for(const c of W.cones){g.fillStyle='rgba(0,0,0,.3)';g.beginPath();g.arc(c.x+0.05,c.y-0.05,0.2,0,7);g.fill();g.fillStyle='#ff6a13';g.beginPath();g.arc(c.x,c.y,0.18,0,7);g.fill();g.strokeStyle='#fff';g.lineWidth=0.045;g.beginPath();g.arc(c.x,c.y,0.1,0,7);g.stroke()}
+  const aids=!opt.exam;
+  if(aids&&opt.trail)for(const q of trail){g.fillStyle='rgba(90,209,255,.55)';for(const p of[q[0],q[1]])g.fillRect(p[0]-0.04,p[1]-0.04,0.08,0.08);g.fillStyle='rgba(255,210,74,.45)';for(const p of[q[2],q[3]])g.fillRect(p[0]-0.035,p[1]-0.035,0.07,0.07)}
+  if(H&&H.r){polyline(H.r.fin.path,'rgba(255,255,255,.55)',0.06,[0.12,0.16]);drawCar(H.pose,true)}
+  if(aids&&opt.pred){if(P){const lead=car.gear==='R'?[0,3]:[1,2];P.c.forEach((c,j)=>polyline(c,lead.includes(j)?'rgba(255,210,74,.95)':'rgba(255,210,74,.35)',0.05));polyline(P.rl,'#5ad1ff',0.07);polyline(P.rr,'#5ad1ff',0.07)}}
+  if(aids&&opt.ref)for(const[lx,col]of[[0,'rgba(90,209,255,.8)'],[CAR.sh,'rgba(255,160,90,.85)']]){for(const sd of[1,-1])polyline([toW(car,lx,sd*(CAR.W/2+0.1)),toW(car,lx,sd*7)],col,0.035,[0.25,0.18])}
+  drawCar(car,false);
+  if(aids&&opt.ref){const a=toW(car,0,cfg.s*4.2),b=toW(car,CAR.sh,cfg.s*5.6);label(a[0],a[1],'後轆線','rgba(16,90,120,.9)');label(b[0],b[1],'膊頭線','rgba(150,70,20,.9)')}
+  if(H){if(H.r){const c=toW(H.pose,CAR.cx,0);label(c[0],c[1]-cfg.s*1.6,H.past?'過咗位！'+(cfg.mode==='rev'?'停車直退返嚟':'下次早啲扭'):(cfg.mode==='rev'?`喺度停 → R波 → 扭盡${side()}軚`:`喺度開始扭盡${side()}軚`),H.past?'rgba(215,38,30,.92)':'rgba(14,16,19,.85)')}else{const c=toW(car,CAR.cx,0);label(c[0],c[1]-cfg.s*1.8,H.msg,'rgba(215,38,30,.92)')}}
+  const bc=sp(W.bc[0],W.bc[1]);g.setTransform(dpr,0,0,dpr,0,0);g.font='900 22px "Noto Sans HK",sans-serif';g.fillStyle='rgba(255,255,255,.28)';g.textAlign='center';g.textBaseline='middle';g.fillText('P',bc[0],bc[1]);g.textAlign='start';
+}
+
+function hud(){
+  $('#hG').textContent=car.gear;$('#hG').className=car.gear==='R'?'r':'';
+  $('#hS').textContent=(Math.abs(car.v)*3.6).toFixed(1);
+  $('#wg').setAttribute('transform',`rotate(${(-car.sw).toFixed(1)})`);
+  if(opt.easy){const tw=$('#stTrack').clientWidth,tg=inp.tgt==null?car.sw:inp.tgt,pk=0.5-tg/(2*CAR.lock),pa=0.5-car.sw/(2*CAR.lock);
+    $('#stKnob').style.left=(34+pk*tw)+'px';$('#stFill').style.left=Math.min(pa,0.5)*100+'%';$('#stFill').style.width=Math.abs(pa-0.5)*100+'%';
+    const tr=Math.abs(car.sw)/360;$('#stTxt').textContent=Math.abs(car.sw)<4?'正':`${car.sw>0?'左':'右'} ${Math.abs(car.sw)>=CAR.lock-1?'盡':tr.toFixed(1)+'圈'}`;
+    $('#steer').setAttribute('aria-valuenow',(car.sw/360).toFixed(2));
+    const pt=$('#pT');pt.textContent=pend?'停緊…':ped.lat?'行緊':'行';pt.classList.toggle('on',!!ped.lat);$('#pB').textContent='停'}
+  else{$('#pT').textContent='油';$('#pB').textContent='掣'}
+  const tr=car.sw/360;$('#wTxt').textContent=Math.abs(car.sw)<4?'軚盤正中':`${tr>0?'左':'右'} ${Math.abs(tr).toFixed(2)} 圈${Math.abs(car.sw)>=CAR.lock-1?'（盡）':''}`;
+  $('#fTxt').textContent=`前轆 ${Math.abs(dlt(car)/D2R).toFixed(0)}°${Math.abs(car.sw)>=4?(car.sw>0?' 向左':' 向右'):''}`;
+  $$('.gear button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.g===car.gear)));
+  const si=demo?(stepMap[demo.k][demo.ph]??-1):-1;
+  if(si!==stepOn){stepOn=si;$$('#steps li').forEach(li=>li.classList.toggle('on',+li.dataset.i===si))}
+  if(frameN%6===0)renderDist();
+}
+
+let acc=0,last=performance.now();
+function frame(t){
+  const dt=Math.min(0.1,(t-last)/1000);last=t;acc+=dt;
+  if(paused)acc=0;
+  while(acc>=DT){acc-=DT;tick()}
+  frameN++;
+  const H=hintNow(),P=!opt.exam&&opt.pred?predict():null;
+  if(opt.view!=='car')draw(H,P);
+  if(opt.view!=='top'&&T)draw3D(H,P);
+  hud();requestAnimationFrame(frame);
+}
+
+let T=null;
+function applyView(){
+  const f=$('#fig');f.classList.remove('top','car','split');f.classList.add(opt.view);
+  $$('[data-view]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.view===opt.view)));
+  cam.init=false;if(opt.view!=='top')load3D();
+}
+function load3D(){
+  if(T||load3D.busy)return;
+  if(window.THREE)return init3D();
+  load3D.busy=1;const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js';
+  s.onload=()=>{load3D.busy=0;init3D()};s.onerror=()=>{load3D.busy=0;$('#msg3').textContent='車內視角載入唔到（連唔到 3D 程式庫），請重新載入頁面'};document.head.append(s);
+}
+function init3D(){
+  try{
+    const THREE=window.THREE,c3=$('#c3'),R=new THREE.WebGLRenderer({canvas:c3,antialias:true});
+    R.setPixelRatio(Math.min(2,devicePixelRatio||1));
+    const sc=new THREE.Scene();sc.background=new THREE.Color('#d6ecfa');sc.fog=new THREE.Fog('#d6ecfa',45,130);
+    sc.add(new THREE.HemisphereLight('#eef7ff','#6f6252',0.8));const dl=new THREE.DirectionalLight('#fff4e0',0.75);dl.position.set(-12,25,10);sc.add(dl);
+    const M=(c,o)=>new THREE.MeshLambertMaterial(Object.assign({color:c,side:THREE.DoubleSide},o||{}));
+    T={THREE,R,sc,M,world:new THREE.Group(),aid:new THREE.Group(),cam:new THREE.PerspectiveCamera(50,2,0.05,220),mir:[0,1,2].map(()=>new THREE.PerspectiveCamera(30,1.6,0.05,200)),yaw:0,yawT:0,pitch:0,w:1,h:1,dpr:Math.min(2,devicePixelRatio||1)};
+    const skyG=new THREE.SphereGeometry(160,24,12),sc0=new THREE.Color('#5ea8e6'),sc1=new THREE.Color('#d6ecfa'),pa=skyG.attributes.position,col=[];for(let i=0;i<pa.count;i++){const t=Math.max(0,Math.min(1,pa.getY(i)/90));const cc=sc1.clone().lerp(sc0,Math.pow(t,0.6));col.push(cc.r,cc.g,cc.b)}skyG.setAttribute('color',new THREE.Float32BufferAttribute(col,3));
+    T.sky=new THREE.Mesh(skyG,new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.BackSide,fog:false,depthWrite:false}));sc.add(T.sky);
+    T.root=new THREE.Group();T.root.matrixAutoUpdate=false;T.root.add(T.world,T.aid);sc.add(T.root);T.refl=new THREE.Matrix4();T.n=new THREE.Vector3();buildCar3D();build3D();
+    T.rib=[0,1,2,3].map(i=>mkRib(71,i<2?'#38c6ff':'#ffd24a',0.95));T.path=mkRib(360,'#ffffff',0.55);
+    const gg=new THREE.Group(),gb=new THREE.BoxGeometry(CAR.wb+CAR.fOH+CAR.rOH,1.4,CAR.W);
+    const gm=new THREE.Mesh(gb,new THREE.MeshBasicMaterial({color:'#ffffff',transparent:true,opacity:0.22,depthWrite:false}));gm.position.set(CAR.cx,0.7,0);
+    const ge=new THREE.LineSegments(new THREE.EdgesGeometry(gb),new THREE.LineBasicMaterial({color:'#ffffff'}));ge.position.copy(gm.position);gg.add(gm,ge);T.ghost=gg;T.aid.add(gg);
+    const ro3=new ResizeObserver(()=>{const r=c3.getBoundingClientRect();T.w=Math.max(1,r.width);T.h=Math.max(1,r.height);R.setSize(T.w,T.h,false)});ro3.observe(c3);
+    $('#msg3').style.display='none';
+  }catch(e){T=null;$('#msg3').textContent='呢部機唔支援 3D（WebGL），車內視角用唔到'}
+}
+function buildCar3D(){
+  const{THREE,M}=T,g=new THREE.Group(),white=M('#ffc93c'),dark=M('#30353c'),tyre=M('#151719');
+  const box=(x0,x1,y0,y1,z0,z1,m)=>{const b=new THREE.Mesh(new THREE.BoxGeometry(x1-x0,z1-z0,y1-y0),m);b.position.set((x0+x1)/2,(z0+z1)/2,-(y0+y1)/2);g.add(b)};
+  const beam=(a,b,t,m)=>{const A=new THREE.Vector3(a[0],a[2],-a[1]),B=new THREE.Vector3(b[0],b[2],-b[1]),mesh=new THREE.Mesh(new THREE.BoxGeometry(t,A.distanceTo(B),t),m);mesh.position.copy(A).add(B).multiplyScalar(0.5);mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),B.clone().sub(A).normalize());g.add(mesh)};
+  box(2.35,3.55,-0.88,0.88,0.32,0.82,white);
+  box(-0.85,-0.15,-0.88,0.88,0.32,0.9,white);
+  box(1.75,2.35,-0.84,0.84,0.4,0.9,dark);
+  box(0.18,1.66,-0.74,0.74,1.42,1.47,M('#d8d5ce'));
+  const trim=M('#3b4048'),seat=M('#2c3036');
+  box(-0.3,2.35,-0.8,0.8,0.3,0.36,trim);
+  box(-0.3,-0.05,-0.8,0.8,0.36,1.05,seat);box(-0.05,0.6,-0.8,0.8,0.36,0.72,seat);
+  box(0.88,1.45,0.12,0.68,0.36,0.74,seat);box(0.76,0.92,0.12,0.68,0.74,1.22,seat);box(0.8,0.9,0.25,0.55,1.22,1.4,seat);
+  for(const s of[1,-1]){
+    box(-0.3,2.35,s>0?0.77:-0.82,s>0?0.82:-0.77,0.36,0.9,trim);
+    box(-0.85,3.55,s>0?0.82:-0.88,s>0?0.88:-0.82,0.32,0.92,white);
+    beam([2.35,s*0.82,0.88],[1.62,s*0.72,1.43],0.07,dark);
+    beam([0.8,s*0.85,0.9],[0.82,s*0.74,1.43],0.13,dark);
+    beam([-0.16,s*0.84,0.9],[0.24,s*0.72,1.43],0.26,white);
+    box(1.92,2.04,s>0?0.9:-1.08,s>0?1.08:-0.9,0.93,1.09,white);
+  }
+  T.fw=[];
+  for(const[lx,s]of[[0,1],[0,-1],[CAR.wb,1],[CAR.wb,-1]]){const p=new THREE.Group();p.position.set(lx,0.32,-s*CAR.tr/2);const w=new THREE.Mesh(new THREE.CylinderGeometry(0.32,0.32,0.21,20),tyre);w.rotation.x=Math.PI/2;p.add(w);g.add(p);if(lx)T.fw.push([p,s*CAR.tr/2])}
+  T.car=g;T.root.add(g);
+}
+function cTex(w,h,draw){const{THREE}=T,c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=Math.min(8,T.R.capabilities.getMaxAnisotropy());return t}
+function texLib(){
+  if(T.tx)return T.tx;
+  const rnd=(n,f)=>{for(let i=0;i<n;i++)f(Math.random(),Math.random(),Math.random())};
+  T.tx={
+    asph:cTex(256,256,(g,w,h)=>{g.fillStyle='#3a3e44';g.fillRect(0,0,w,h);rnd(2600,(x,y,k)=>{g.fillStyle=k<.5?'#464a51':'#30333a';g.fillRect(x*w,y*h,2,2)})}),
+    pave:cTex(128,128,(g,w,h)=>{g.fillStyle='#8f7f70';g.fillRect(0,0,w,h);[[0,0,'#d2bfae'],[64,0,'#c4ad99'],[0,64,'#c4ad99'],[64,64,'#d2bfae']].forEach(([x,y,c])=>{g.fillStyle=c;g.fillRect(x+3,y+3,58,58)})}),
+    kerb:cTex(128,16,(g,w,h)=>{g.fillStyle='#f3c400';g.fillRect(0,0,w/2,h);g.fillStyle='#1d1d1f';g.fillRect(w/2,0,w/2,h)}),
+    wall:cTex(256,128,(g,w,h)=>{g.fillStyle='#ece8df';g.fillRect(0,0,w,h);g.fillStyle='#2d6cb5';g.fillRect(0,h*0.42,w,h*0.16);g.fillStyle='#cfc9bd';g.fillRect(0,h*0.82,w,h*0.18)}),
+    pillar:cTex(64,128,(g,w,h)=>{g.fillStyle='#d9d4ca';g.fillRect(0,0,w,h);g.save();g.beginPath();g.rect(0,h*0.6,w,h*0.4);g.clip();g.fillStyle='#f3c400';g.fillRect(0,h*0.6,w,h*0.4);g.fillStyle='#1d1d1f';for(let i=-4;i<8;i++){g.beginPath();g.moveTo(i*24,h);g.lineTo(i*24+12,h);g.lineTo(i*24+12+40,h*0.6);g.lineTo(i*24+40,h*0.6);g.fill()}g.restore()}),
+    win:cTex(128,128,(g,w,h)=>{g.fillStyle='#ffffff';g.fillRect(0,0,w,h);g.fillStyle='#5b6b7a';for(let y=10;y<h;y+=42)for(let x=12;x<w;x+=42)g.fillRect(x,y,24,26)})
+  };
+  return T.tx;
+}
+function bayTex(land,flip){return cTex(land?512:256,land?256:512,(g,w,h)=>{g.fillStyle='#2e9e63';g.fillRect(0,0,w,h);g.translate(w/2,h/2);if(flip)g.rotate(Math.PI);g.fillStyle='rgba(255,255,255,.9)';g.font='900 '+Math.round(Math.min(w,h)*0.75)+'px sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText('P',0,0)})}
+function signTex(){return cTex(128,128,(g,w,h)=>{g.fillStyle='#1f5fbf';g.fillRect(0,0,w,h);g.strokeStyle='#fff';g.lineWidth=8;g.strokeRect(6,6,w-12,h-12);g.fillStyle='#fff';g.font='900 96px sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText('P',w/2,h/2+4)})}
+function build3D(){
+  if(!T)return;const{THREE,M,world}=T,s=W.s,X=texLib();
+  while(world.children.length){const c=world.children.pop();c.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material&&!o.material.keep)o.material.dispose()})}
+  const uvs=(geo,su,sv)=>{const a=geo.attributes.uv;for(let i=0;i<a.count;i++)a.setXY(i,a.getX(i)*su,a.getY(i)*sv);a.needsUpdate=true;return geo};
+  const plane=(r,h,m,su,sv)=>{const p=new THREE.Mesh(uvs(new THREE.PlaneGeometry(r.x1-r.x0,r.y1-r.y0),su||1,sv||1),m);p.rotation.x=-Math.PI/2;p.position.set((r.x0+r.x1)/2,h,-(r.y0+r.y1)/2);world.add(p);return p};
+  const box=(r,z0,z1,m,su,sv)=>{const b=new THREE.Mesh(uvs(new THREE.BoxGeometry(r.x1-r.x0,z1-z0,r.y1-r.y0),su||1,sv||1),m);b.position.set((r.x0+r.x1)/2,(z0+z1)/2,-(r.y0+r.y1)/2);world.add(b);return b};
+  const R=(x0,y0,x1,y1)=>({x0:Math.min(x0,x1),y0:Math.min(y0,y1),x1:Math.max(x0,x1),y1:Math.max(y0,y1)});
+  const po=(o,f)=>Object.assign(o,{polygonOffset:true,polygonOffsetFactor:f,polygonOffsetUnits:f});
+  const wd=r=>r.x1-r.x0,ht=r=>r.y1-r.y0;
+  plane(R(-120,-120,120,120),-0.02,M('#8c8a80'));
+  plane(W.road,0,M('#ffffff',po({map:X.asph},0)),wd(W.road)/4,ht(W.road)/4);
+  const bt=bayTex(W.type==='S',s<0);T.bayT&&T.bayT.dispose();T.bayT=bt;
+  plane(W.bay,0.006,new THREE.MeshLambertMaterial(po({map:bt,side:THREE.DoubleSide},-2)));
+  const lineM=new THREE.MeshBasicMaterial(po({color:'#ffffff',side:THREE.DoubleSide},-5));
+  for(const p of W.pave){if(p.k==='kerb')box(p.r,0,0.15,M('#ffffff',{map:X.kerb}),wd(p.r),1);else plane(p.r,0.15,M('#ffffff',{map:X.pave}),wd(p.r),ht(p.r))}
+  for(const l of W.lines)plane(l.r,0.014,lineM);
+  const back=W.type==='L'?W.a+W.bl+0.25+2.6:W.K+0.25+3.2,front=W.type==='L'?W.a+0.25+2.6:3.75+3.2;
+  if(W.type==='L'){
+    for(const yy of[s*back,-s*front]){box(R(-60,yy-0.15,60,yy+0.15),0,2.8,M('#ffffff',{map:X.wall}),30,1);
+      for(let x=-60;x<=60;x+=W.bw*2)box(R(x-0.3,yy-0.6*Math.sign(yy),x+0.3,yy),0,2.8,M('#ffffff',{map:X.pillar}))}
+    box(R(-60,s*back-0.15,60,s*back+0.15),2.8,3.1,M('#9aa3ad'));box(R(-60,-s*front-0.15,60,-s*front+0.15),2.8,3.1,M('#9aa3ad'));
+  }else{
+    const cols=['#efd3a6','#b9d3ea','#f2b49a','#c9e2b3','#e3d9f2','#f5e39c'];
+    for(const[yy,sd]of[[s*back,s],[-s*front,-s]])for(let i=-8;i<8;i++){const hh=6+((i*7+(sd>0?3:0))%4+4)%4*1.6;box(R(i*8+0.2,yy,i*8+7.8,yy+sd*6),0,hh,M(cols[((i%6)+6+(sd>0?0:3))%6],{map:X.win}),2,hh/3)}
+  }
+  const st=signTex();T.signT&&T.signT.dispose();T.signT=st;
+  const sy=W.type==='L'?s*(W.a+W.bl+0.25+0.6):s*(W.K+0.7),post=new THREE.Mesh(new THREE.CylinderGeometry(0.04,0.04,2.3,10),M('#7d858e'));post.position.set(0,1.15,-sy);world.add(post);
+  const bd=new THREE.Mesh(new THREE.PlaneGeometry(0.7,0.7),new THREE.MeshBasicMaterial({map:st,side:THREE.DoubleSide}));bd.position.set(0,2.05,-sy+0.05*s);if(s<0)bd.rotation.y=Math.PI;world.add(bd);
+  const coneG=new THREE.ConeGeometry(0.19,0.75,20),bandG=new THREE.CylinderGeometry(0.1,0.127,0.14,20),baseG=new THREE.BoxGeometry(0.42,0.05,0.42),coneM=M('#ff5a0a',{emissive:'#ff4a00',emissiveIntensity:0.35}),bandM=M('#ffffff',{emissive:'#ffffff',emissiveIntensity:0.3});
+  for(const c of W.cones){const q=new THREE.Group();q.position.set(c.x,0,-c.y);const a=new THREE.Mesh(coneG,coneM);a.position.y=0.4;const b=new THREE.Mesh(bandG,bandM);b.position.y=0.46;const d=new THREE.Mesh(baseG,coneM);d.position.y=0.025;q.add(a,b,d);world.add(q)}
+  const tyreM=M('#151719'),glassM=M('#22303d'),wG=new THREE.CylinderGeometry(0.31,0.31,0.2,16);
+  for(const c of W.cars){const r=c.r,L=c.hor?r.x1-r.x0:r.y1-r.y0,q=new THREE.Group();q.position.set((r.x0+r.x1)/2,0,-(r.y0+r.y1)/2);q.rotation.y=c.hor?0:Math.PI/2;
+    const m=M(c.col),b=new THREE.Mesh(new THREE.BoxGeometry(L,0.62,1.75),m);b.position.y=0.62;const cab=new THREE.Mesh(new THREE.BoxGeometry(L*0.5,0.5,1.5),glassM);cab.position.set(-L*0.03,1.17,0);const rf=new THREE.Mesh(new THREE.BoxGeometry(L*0.42,0.05,1.42),m);rf.position.set(-L*0.03,1.44,0);q.add(b,cab,rf);
+    for(const[wx,wz]of[[1,1],[1,-1],[-1,1],[-1,-1]]){const w=new THREE.Mesh(wG,tyreM);w.rotation.x=Math.PI/2;w.position.set(wx*L*0.31,0.31,wz*0.8);q.add(w)}
+    world.add(q)}
+}
+function mkRib(n,col,op){
+  const{THREE}=T,g=new THREE.BufferGeometry(),idx=[];g.setAttribute('position',new THREE.BufferAttribute(new Float32Array(n*6),3));
+  for(let i=0;i<n-1;i++){const a=2*i;idx.push(a,a+1,a+2,a+1,a+3,a+2)}g.setIndex(idx);
+  const m=new THREE.Mesh(g,new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:op,side:THREE.DoubleSide,depthWrite:false}));m.frustumCulled=false;m.renderOrder=2;T.aid.add(m);return m;
+}
+function setRib(m,pts,w){
+  const a=m.geometry.attributes.position.array,n=a.length/6,L=pts.length;if(!L)return;
+  for(let i=0;i<n;i++){const k=Math.round(i*(L-1)/Math.max(1,n-1)),p=pts[k],q=pts[Math.min(k+1,L-1)],r=pts[Math.max(k-1,0)],dx=q[0]-r[0],dy=q[1]-r[1],d=Math.hypot(dx,dy)||1,nx=-dy/d*w/2,ny=dx/d*w/2;
+    a[i*6]=p[0]+nx;a[i*6+1]=0.03;a[i*6+2]=-(p[1]+ny);a[i*6+3]=p[0]-nx;a[i*6+4]=0.03;a[i*6+5]=-(p[1]-ny)}
+  m.geometry.attributes.position.needsUpdate=true;
+}
+function mirrorRects(){
+  const w=T.w,h=T.h,sw=Math.max(110,Math.min(240,w*0.25)),sh=sw*0.62,rw=Math.max(130,Math.min(330,w*0.34)),rh=rw/3.3,tilt=opt.mtilt?-17:-6;
+  return[{n:'左鏡',x:10,y:h*0.42,w:sw,h:sh,lx:1.86,ly:1.03,z:1.02,yaw:164,pt:tilt,fov:32},
+    {n:'右鏡',x:w-sw-10,y:h*0.42,w:sw,h:sh,lx:1.86,ly:-1.03,z:1.02,yaw:196,pt:tilt,fov:32},
+    {n:'倒後鏡',x:Math.max(8,w/2-rw/2-w*0.08),y:10,w:rw,h:rh,lx:1.5,ly:0,z:1.28,yaw:180,pt:-3,fov:17}];
+}
+function aim(c,lx,ly,z,yaw,pt){const[x,y]=toW(car,lx,ly),a=car.th+yaw*D2R,p=pt*D2R;c.position.set(x,z,-y);c.lookAt(x+Math.cos(a)*Math.cos(p),z+Math.sin(p),-(y+Math.sin(a)*Math.cos(p)))}
+function draw3D(H,P){
+  const{R,sc,cam}=T;
+  T.car.position.set(car.x,0,-car.y);T.car.rotation.y=car.th;T.sky.position.set(car.x,0,-car.y);
+  for(const[p,ly]of T.fw)p.rotation.y=wheelAng(car,ly);
+  const lead=car.gear==='R'?[0,3]:[1,2];
+  T.rib.forEach((m,i)=>{m.visible=!!P;if(P)setRib(m,i<2?(i?P.rr:P.rl):P.c[lead[i-2]],i<2?0.08:0.05)});
+  T.ghost.visible=T.path.visible=!!(H&&H.r);
+  if(H&&H.r){T.ghost.position.set(H.pose.x,0,-H.pose.y);T.ghost.rotation.y=H.pose.th;if(T.pathSrc!==H.r){T.pathSrc=H.r;setRib(T.path,H.r.fin.path,0.06)}}
+  if(!T.drag)T.yaw+=(T.yawT-T.yaw)*0.15;
+  aim(cam,1.15,-0.38,1.17,T.yaw,-3+T.pitch);
+  cam.aspect=T.w/T.h;cam.fov=Math.min(70,2*Math.atan(Math.tan(46*D2R)/cam.aspect)/D2R);cam.updateProjectionMatrix();
+  T.root.matrix.identity();T.root.matrixWorldNeedsUpdate=true;
+  R.setScissorTest(false);R.setViewport(0,0,T.w,T.h);R.render(sc,cam);
+  const ms=mirrorRects();R.setScissorTest(true);
+  ms.forEach((m,i)=>{const c=T.mir[i];aim(c,m.lx,m.ly,m.z,m.yaw,m.pt);c.fov=m.fov;c.aspect=m.w/m.h;c.updateProjectionMatrix();c.updateMatrixWorld();
+    const n=T.n.setFromMatrixColumn(c.matrixWorld,0).normalize(),d=n.dot(c.position),x=n.x,yy=n.y,z=n.z;
+    T.root.matrix.set(1-2*x*x,-2*x*yy,-2*x*z,2*d*x,-2*x*yy,1-2*yy*yy,-2*yy*z,2*d*yy,-2*x*z,-2*yy*z,1-2*z*z,2*d*z,0,0,0,1);T.root.matrixWorldNeedsUpdate=true;
+    const y=T.h-m.y-m.h;R.setViewport(m.x,y,m.w,m.h);R.setScissor(m.x,y,m.w,m.h);R.render(sc,c)});
+  T.root.matrix.identity();T.root.matrixWorldNeedsUpdate=true;R.setScissorTest(false);
+  drawOv(H,ms);
+}
+function drawOv(H,ms){
+  const o=$('#o3'),w=T.w,h=T.h,d=T.dpr;
+  if(o.width!==Math.round(w*d)||o.height!==Math.round(h*d)){o.width=Math.round(w*d);o.height=Math.round(h*d)}
+  const c=o.getContext('2d');c.setTransform(d,0,0,d,0,0);c.clearRect(0,0,w,h);
+  const pill=(x,y,t,bg,al)=>{c.font='700 12px "Noto Sans HK",sans-serif';const tw=c.measureText(t).width+12,X=al==='c'?x-tw/2:x;c.fillStyle=bg;c.beginPath();c.roundRect?c.roundRect(X,y,tw,20,6):c.rect(X,y,tw,20);c.fill();c.fillStyle='#fff';c.textBaseline='middle';c.textAlign='left';c.fillText(t,X+6,y+10)};
+  const dl=document.body.classList.contains('drive')&&innerWidth>innerHeight;
+  if(dl)pill(10,10,`${car.gear}　${(Math.abs(car.v)*3.6).toFixed(1)} km/h`,car.gear==='R'?'rgba(215,38,30,.9)':'rgba(14,16,19,.8)');
+  else if(Math.abs(T.yaw)<40){
+    const Rw=Math.min(w*0.15,h*0.28),cx=w/2,cy=h+Rw*0.32;
+    c.save();c.translate(cx,cy);c.rotate(-car.sw*D2R);c.lineCap='round';c.strokeStyle='#0f1113';c.lineWidth=Rw*0.18;c.beginPath();c.arc(0,0,Rw,0,7);c.stroke();
+    c.strokeStyle='rgba(150,160,172,.55)';c.lineWidth=Rw*0.035;c.beginPath();c.arc(0,0,Rw+Rw*0.05,Math.PI*1.08,Math.PI*1.92);c.stroke();
+    c.strokeStyle='#15181b';c.lineWidth=Rw*0.13;c.beginPath();c.moveTo(-Rw,0);c.lineTo(Rw,0);c.moveTo(0,0);c.lineTo(0,Rw);c.stroke();
+    c.fillStyle='#15181b';c.beginPath();c.arc(0,0,Rw*0.27,0,7);c.fill();c.fillStyle='#d7261e';c.beginPath();c.arc(0,-Rw,Rw*0.08,0,7);c.fill();c.restore();
+    const fs=Math.max(18,Math.round(Rw*0.3)),tx=cx-Rw*1.3;c.textBaseline='alphabetic';c.textAlign='right';
+    c.font=`900 ${fs}px "Noto Sans HK",sans-serif`;c.fillStyle='#ffffff';c.fillText((Math.abs(car.v)*3.6).toFixed(1),tx,h-12);
+    const sw0=c.measureText((Math.abs(car.v)*3.6).toFixed(1)).width;c.fillStyle=car.gear==='R'?'#ff8a80':'#ffffff';c.fillText(car.gear,tx-sw0-14,h-12);
+    c.font='500 12px "Noto Sans HK",sans-serif';c.fillStyle='rgba(255,255,255,.75)';c.fillText('km/h',tx,h-16-fs);
+  }
+  for(const m of ms){c.strokeStyle='#121417';c.lineWidth=6;c.beginPath();c.roundRect?c.roundRect(m.x-2,m.y-2,m.w+4,m.h+4,9):c.rect(m.x-2,m.y-2,m.w+4,m.h+4);c.stroke();pill(m.x+5,m.y+m.h-25,m.n,'rgba(14,16,19,.7)')}
+  if(opt.view==='car'&&H){const t=H.r?(H.past?'過咗位！睇俯視圖':(cfg.mode==='rev'?'白色車影＝建議停車位':'白色車影＝建議起軚位')):H.msg;const r=ms[2];pill(w/2,r.y+r.h+10,t,H.r&&!H.past?'rgba(14,16,19,.8)':'rgba(215,38,30,.92)','c')}
+  $$('[data-look]').forEach(b=>b.setAttribute('aria-pressed',String(Math.abs(T.yawT-(+b.dataset.look))<1&&Math.abs(T.yaw-T.yawT)<8)));
+}
+
+$$('.seg[data-k] button').forEach(b=>b.addEventListener('click',()=>{const k=b.closest('.seg').dataset.k;cfg[k]=k==='s'?+b.dataset.v:b.dataset.v;save();reset()}));
+$$('[data-o]').forEach(i=>i.addEventListener('change',()=>{opt[i.dataset.o]=i.checked;save();syncUI();renderDist()}));
+$$('[data-c]').forEach(i=>i.addEventListener('change',()=>{cfg[i.dataset.c]=i.checked;save();reset()}));
+$('#oV').addEventListener('input',e=>{opt.vmax=+e.target.value;save();syncUI()});
+$('#oR').addEventListener('input',e=>{opt.rate=+e.target.value;save();syncUI()});
+$('#bReset').addEventListener('click',reset);
+$('#bDemo').addEventListener('click',startDemo);
+$('#bCheck').addEventListener('click',check);
+$('#bLL').addEventListener('click',()=>{stopDemo();inp.tgt=CAR.lock});
+$('#bLC').addEventListener('click',()=>{stopDemo();inp.tgt=0});
+$('#bLR').addEventListener('click',()=>{stopDemo();inp.tgt=-CAR.lock});
+$$('.gear button').forEach(b=>b.addEventListener('click',()=>setGear(b.dataset.g)));
+for(const[id,k]of[['#pT','t'],['#pB','b']]){const b=$(id);
+  b.addEventListener('pointerdown',e=>{stopDemo();if(paused)pause(false);
+    if(opt.easy&&k==='t'){ped.lat=ped.lat?0:1;e.preventDefault();return}
+    if(k==='b')ped.lat=0;ped[k]=1;b.classList.add('on');try{b.setPointerCapture(e.pointerId)}catch(_){}e.preventDefault()});
+  for(const ev of['pointerup','pointercancel','lostpointercapture'])b.addEventListener(ev,()=>{ped[k]=0;if(!(opt.easy&&k==='t'))b.classList.remove('on')});
+  b.addEventListener('contextmenu',e=>e.preventDefault());}
+const wh=$('#wheel');let drag=null;
+wh.addEventListener('pointerdown',e=>{stopDemo();const r=wh.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2;drag={cx,cy,a:Math.atan2(e.clientY-cy,e.clientX-cx)};try{wh.setPointerCapture(e.pointerId)}catch(_){}inp.tgt=null;e.preventDefault()});
+wh.addEventListener('pointermove',e=>{if(!drag)return;const a=Math.atan2(e.clientY-drag.cy,e.clientX-drag.cx),d=wrap(a-drag.a);drag.a=a;car.sw=Math.max(-CAR.lock,Math.min(CAR.lock,car.sw-d/D2R));inp.tgt=null});
+for(const ev of['pointerup','pointercancel'])wh.addEventListener(ev,()=>{drag=null});
+const keyMap={ArrowLeft:'l',a:'l',A:'l',ArrowRight:'r',d:'r',D:'r',ArrowUp:'u',w:'u',W:'u',ArrowDown:'d',s:'d',S:'d',' ':'d'};
+addEventListener('keydown',e=>{
+  if(e.target.closest&&e.target.closest('input[type=range],input[type=text],textarea,select'))return;
+  if((e.key==='Enter'||e.key===' ')&&e.target.closest&&e.target.closest('button,summary,a,input'))return;
+  const k=keyMap[e.key];let used=true;
+  if(k){K[k]=1;stopDemo()}
+  else switch(e.key){
+    case'q':case'Q':stopDemo();inp.tgt=CAR.lock;break;
+    case'e':case'E':stopDemo();inp.tgt=-CAR.lock;break;
+    case'x':case'X':stopDemo();inp.tgt=0;break;
+    case'g':case'G':setGear(car.gear==='D'?'R':'D');break;
+    case'Enter':check();break;
+    case'n':case'N':reset();break;
+    case'Escape':drive(false);break;
+    case'p':case'P':pause(!paused);break;
+    case'z':case'Z':rewind();break;
+    default:used=false}
+  if(used)e.preventDefault();
+});
+document.addEventListener('click',e=>{if(e.detail>0&&e.target.closest('button,label')){const f=document.activeElement;if(f&&f!==document.body&&f.blur)f.blur()}});
+addEventListener('keyup',e=>{const k=keyMap[e.key];if(k)K[k]=0});
+addEventListener('blur',()=>{K.l=K.r=K.u=K.d=0;ped.t=ped.b=0});
+
+$$('[data-view]').forEach(b=>b.addEventListener('click',()=>{opt.view=b.dataset.view;save();applyView()}));
+$$('[data-look]').forEach(b=>b.addEventListener('click',()=>{if(T){T.yawT=+b.dataset.look;T.pitch=0}}));
+const p3=$('#p3');let lk=null;
+p3.addEventListener('pointerdown',e=>{if(!T||e.target.closest('button'))return;lk={x:e.clientX,y:e.clientY,yaw:T.yaw,pitch:T.pitch};T.drag=1;try{p3.setPointerCapture(e.pointerId)}catch(_){}});
+p3.addEventListener('pointermove',e=>{if(!lk)return;T.yaw=T.yawT=Math.max(-175,Math.min(175,lk.yaw+(e.clientX-lk.x)*0.3));T.pitch=Math.max(-35,Math.min(20,lk.pitch-(e.clientY-lk.y)*0.2))});
+for(const ev of['pointerup','pointercancel'])p3.addEventListener(ev,()=>{lk=null;if(T)T.drag=0});
+p3.addEventListener('dblclick',()=>{if(T){T.yawT=0;T.pitch=0}});
+
+const stEl=$('#steer');let stDrag=false;
+function stSet(e){const r=$('#stTrack').getBoundingClientRect();let p=Math.max(0,Math.min(1,(e.clientX-r.left)/r.width));if(Math.abs(p-0.5)<0.035)p=0.5;if(p<0.03)p=0;if(p>0.97)p=1;inp.tgt=Math.round((0.5-p)*2*CAR.lock)}
+stEl.addEventListener('pointerdown',e=>{stopDemo();stDrag=true;try{stEl.setPointerCapture(e.pointerId)}catch(_){}stSet(e);e.preventDefault()});
+stEl.addEventListener('pointermove',e=>{if(stDrag)stSet(e)});
+for(const ev of['pointerup','pointercancel'])stEl.addEventListener(ev,()=>{stDrag=false});
+function pause(on){paused=on;for(const id of['#bPause','#mPause'])$(id).textContent=on?'繼續':'暫停';banner(on?'暫停中 · 撳「繼續」':demo?'示範中 · 撳任何掣接手':'')}
+function rewind(){
+  if(opt.exam){toast('考試模式唔可以倒帶','bad');return}
+  stopDemo();if(hist.length<2){toast('仲未有嘢倒帶');return}
+  const i=Math.max(0,hist.length-30),hh=hist[i];hist.length=i;
+  Object.assign(car,hh.car);car.v=0;log=JSON.parse(hh.log);log.psw=car.sw;log.still=0;trail.length=Math.min(trail.length,hh.tl);lastTr=null;
+  inp.tgt=null;ped.lat=0;pend=null;$('#result').innerHTML='';$('#sheet').classList.remove('on');renderScore();toast('倒帶咗 3 秒');
+}
+for(const id of['#bPause','#mPause'])$(id).addEventListener('click',()=>pause(!paused));
+for(const id of['#bRew','#mRew'])$(id).addEventListener('click',rewind);
+const views=['split','car','top'],vName={split:'分屏',car:'車內',top:'俯視'};
+function drive(on){
+  document.body.classList.toggle('drive',on);$('#sheet').classList.remove('on');cam.init=false;
+  $('#mView').textContent=vName[opt.view];
+  if(on&&innerHeight>innerWidth&&innerWidth<700)toast('打橫部手機會易揸啲',' ',3200);
+}
+$('#bDrive').addEventListener('click',()=>drive(true));
+$('#mExit').addEventListener('click',()=>drive(false));
+$('#mReset').addEventListener('click',reset);
+$('#mDemo').addEventListener('click',startDemo);
+$('#mCheck').addEventListener('click',check);
+$('#mView').addEventListener('click',()=>{opt.view=views[(views.indexOf(opt.view)+1)%3];save();applyView();$('#mView').textContent=vName[opt.view]});
+$('#sClose').addEventListener('click',()=>$('#sheet').classList.remove('on'));
+$('#sAgain').addEventListener('click',reset);
+addEventListener('orientationchange',()=>{cam.init=false});
+
+reset();applyView();requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>
