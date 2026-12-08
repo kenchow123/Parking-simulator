@@ -86,6 +86,18 @@ h1{margin:0;font-size:clamp(24px,3.4vw,36px);line-height:1.05;font-weight:900;te
 <main class="main">
 <style>
 .mini,.sheet{display:none}
+.tbox{display:none;grid-column:1/-1;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:12px}
+body.tilt .tbox{display:grid}
+body.tilt .wbox,body.tilt .pbox,body.tilt .mid{display:none}
+body.tilt .steer{pointer-events:none}
+.tbig{min-width:118px;min-height:92px;border-radius:16px;border:0;background:#2a2e34;color:#fff;font-size:34px;font-weight:900;line-height:1;cursor:pointer;display:grid;place-items:center;align-content:center;gap:6px;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:none}
+.tbig small{font-size:13px;font-weight:700;opacity:.8}
+#tG.r{background:var(--red)}
+.tbig.gas.on{background:var(--good)}
+.tmid{display:grid;justify-items:center;gap:8px;text-align:center;color:#fff}
+.tmid b{font-size:18px;font-variant-numeric:tabular-nums}
+.tmid button{border:0;border-radius:9px;background:#2a2e34;color:#fff;min-height:38px;padding:4px 12px;font-size:13px;font-weight:700;cursor:pointer}
+body:not(.drive) .tmid{color:var(--ink)}
 .steer{display:none;position:relative;height:62px;touch-action:none;-webkit-user-select:none;user-select:none;cursor:pointer;grid-column:1/-1;outline-offset:4px}
 body.easy .steer{display:block}body.easy .wheel{display:none}
 .st-track{position:absolute;left:34px;right:34px;top:30px;height:14px;margin-top:-7px;border-radius:7px;background:var(--chip);border:1px solid var(--ln)}
@@ -131,6 +143,12 @@ body.drive .sheet.on{display:grid;position:absolute;inset:0;place-items:center;b
   body.drive.easy .steer{grid-column:1;grid-row:2}
   body.drive.easy .pbox{grid-column:2;grid-row:1/3}
   body.drive .st-track{background:rgba(20,22,26,.78)}
+  body.drive.tilt .ctl{grid-template-columns:minmax(0,1fr);grid-template-rows:auto}
+  body.drive.tilt .steer{display:none}
+  body.drive.tilt .tbox{grid-column:1;grid-row:1;pointer-events:none}
+  body.drive.tilt .tbox button{pointer-events:auto}
+  body.drive.tilt .tbig{background:rgba(20,22,26,.8);min-height:110px;min-width:130px}
+  body.drive.tilt .tmid{background:rgba(20,22,26,.7);border-radius:12px;padding:8px 12px;justify-self:center}
   body.drive .wbox{flex-direction:row;align-items:flex-end;gap:8px}
   body.drive .lk{flex-direction:column}
   body.drive .lk button{min-height:34px}
@@ -139,7 +157,7 @@ body.drive .sheet.on{display:grid;position:absolute;inset:0;place-items:center;b
 @media (orientation:landscape) and (max-height:500px){.sheet-card{width:min(640px,100%)}.sheet .ev{columns:2;column-gap:18px}.sheet .verdict b{font-size:26px}.sheet .verdict{margin-top:10px}}
 </style>
 <div id="stage">
-  <div class="mini" id="mini"><button id="mExit" aria-label="離開全螢幕">✕</button><button class="pri" id="mCheck">泊好・檢查</button><button id="mPause">暫停</button><button id="mRew" aria-label="倒帶 3 秒">倒帶</button><button id="mReset">重來</button><button id="mDemo">示範</button><button id="mView">分屏</button></div>
+  <div class="mini" id="mini"><button id="mExit" aria-label="離開全螢幕">✕</button><button class="pri" id="mCheck">泊好・檢查</button><button id="mPause">暫停</button><button id="mRew" aria-label="倒帶 3 秒">倒帶</button><button id="mTilt">傾斜軚</button><button id="mReset">重來</button><button id="mDemo">示範</button><button id="mView">分屏</button></div>
   <div class="fig split" id="fig">
     <div class="pane p3" id="p3"><canvas id="c3" aria-label="車內司機位視角，可以拖動轉頭望"></canvas><canvas id="o3"></canvas><div class="msg3" id="msg3">載入緊車內視角…</div>
       <div class="look"><button data-look="0">望前</button><button data-look="155">回頭望後</button></div></div>
@@ -177,6 +195,7 @@ body.drive .sheet.on{display:grid;position:absolute;inset:0;place-items:center;b
         <b class="st-lb" style="left:0%">盡左</b><b class="st-lb" style="left:50%">正</b><b class="st-lb" style="left:100%">盡右</b></div>
       <div class="st-knob" id="stKnob"><span id="stTxt">正</span></div>
     </div>
+    <div class="tbox"><button class="tbig" id="tG">D<small>前波</small></button><div class="tmid"><b id="tTxt">軚盤正中</b><button id="tCal">校正（擺平撳）</button></div><button class="tbig gas" id="tT">油<small>撳住行</small></button></div>
     <div class="wbox">
       <svg class="wheel" id="wheel" viewBox="-60 -60 120 120" role="img" aria-label="軚盤，拖住轉圈嚟扭軚">
         <g id="wg"><circle r="49" fill="none" stroke="currentColor" stroke-width="10"/><path d="M-44 6 L-12 3 M12 3 L44 6 M0 13 L0 45" stroke="currentColor" stroke-width="8" stroke-linecap="round" fill="none"/><circle r="14" fill="currentColor"/><circle cy="-49" r="6" fill="#d7261e"/></g>
@@ -237,6 +256,7 @@ details.card summary{cursor:pointer;font-weight:700}
       <label><input type="checkbox" data-o="exam">考試模式</label>
       <label><input type="checkbox" data-o="mtilt">側鏡向下睇地</label>
       <label><input type="checkbox" data-o="easy">易控制模式</label>
+      <label><input type="checkbox" data-o="tinv">傾斜方向反轉</label>
     </div>
     <label class="sl">最高車速<input type="range" id="oV" min="2" max="8" step="1"><output id="oVo"></output></label>
     <label class="sl">軚速<input type="range" id="oR" min="0.5" max="1.5" step="0.25"><output id="oRo"></output></label>
@@ -411,7 +431,8 @@ function plan(W,st0,o){
 const $=q=>document.querySelector(q),$$=q=>[...document.querySelectorAll(q)];
 const cfg={type:'L',s:1,mode:'rev',size:'std',nb:false};
 const coarse=matchMedia('(pointer:coarse)').matches;
-const opt={pred:true,ref:true,hint:true,trail:true,follow:false,exam:false,vmax:4,rate:1,view:'split',mtilt:true,easy:coarse};
+const opt={pred:true,ref:true,hint:true,trail:true,follow:false,exam:false,vmax:4,rate:1,view:'split',mtilt:true,easy:coarse,tinv:false};
+const tilt={on:false,got:false,roll:0,zero:null,max:35};
 try{const sv=JSON.parse(localStorage.getItem('pk-sim')||'null');if(sv){Object.assign(cfg,sv.cfg||{});Object.assign(opt,sv.opt||{})}else opt.follow=innerWidth<640}catch(e){opt.follow=innerWidth<640}
 const save=()=>{try{localStorage.setItem('pk-sim',JSON.stringify({cfg,opt}))}catch(e){}};
 let W,car,log,trail=[],lastTr=null,demo=null,frameN=0,stepOn=-1;
@@ -461,6 +482,7 @@ function reset(){
 function tick(){
   if(demo){demo.run(car,inp);if(demo.done){finishDemo();return}}
   else{inp.ax=(K.l?1:0)-(K.r?1:0);inp.thr=K.u||ped.t||(opt.easy&&ped.lat)?1:0;inp.brake=K.d||ped.b?1:0;inp.vt=opt.vmax/3.6;
+    if(tilt.on){const r=tilt.roll-(tilt.zero||0),a=Math.abs(r),v=a<2?0:Math.min(1,(a-2)/(tilt.max-2))*Math.sign(r);if(!K.l&&!K.r)inp.tgt=Math.round(v*CAR.lock*(opt.tinv?-1:1));if(!inp.thr)inp.brake=1}
     if(pend){inp.thr=0;inp.brake=1;if(Math.abs(car.v)<0.01){car.v=0;car.gear=pend;pend=null}}
     if(++tickN%12===0){hist.push({car:{...car},log:JSON.stringify(log),tl:trail.length});if(hist.length>120)hist.shift()}}
   const prev={...car};
@@ -606,6 +628,8 @@ function hud(){
     $('#steer').setAttribute('aria-valuenow',(car.sw/360).toFixed(2));
     const pt=$('#pT');pt.textContent=pend?'停緊…':ped.lat?'行緊':'行';pt.classList.toggle('on',!!ped.lat);$('#pB').textContent='停'}
   else{$('#pT').textContent='油';$('#pB').textContent='掣'}
+  if(tilt.on){const tg=$('#tG');tg.innerHTML=pend?`${pend}<small>停緊…</small>`:car.gear==='R'?'R<small>後波</small>':'D<small>前波</small>';tg.classList.toggle('r',car.gear==='R');
+    const tr=car.sw/360;$('#tTxt').textContent=Math.abs(car.sw)<4?'軚盤正中':`${tr>0?'左':'右'} ${Math.abs(car.sw)>=CAR.lock-1?'扭盡':Math.abs(tr).toFixed(1)+' 圈'}`}
   const tr=car.sw/360;$('#wTxt').textContent=Math.abs(car.sw)<4?'軚盤正中':`${tr>0?'左':'右'} ${Math.abs(tr).toFixed(2)} 圈${Math.abs(car.sw)>=CAR.lock-1?'（盡）':''}`;
   $('#fTxt').textContent=`前轆 ${Math.abs(dlt(car)/D2R).toFixed(0)}°${Math.abs(car.sw)>=4?(car.sw>0?' 向左':' 向右'):''}`;
   $$('.gear button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.g===car.gear)));
@@ -853,6 +877,30 @@ function stSet(e){const r=$('#stTrack').getBoundingClientRect();let p=Math.max(0
 stEl.addEventListener('pointerdown',e=>{stopDemo();stDrag=true;try{stEl.setPointerCapture(e.pointerId)}catch(_){}stSet(e);e.preventDefault()});
 stEl.addEventListener('pointermove',e=>{if(stDrag)stSet(e)});
 for(const ev of['pointerup','pointercancel'])stEl.addEventListener(ev,()=>{stDrag=false});
+function onOri(e){
+  if(e.beta==null||e.gamma==null)return;tilt.got=true;
+  const b=e.beta*D2R,gm=e.gamma*D2R,gx=Math.cos(b)*Math.sin(gm),gy=-Math.sin(b);
+  const oa=screen.orientation&&typeof screen.orientation.angle==='number'?screen.orientation.angle:(typeof window.orientation==='number'?window.orientation:0),o=oa*D2R;
+  const sx=gx*Math.cos(o)-gy*Math.sin(o),sy=gx*Math.sin(o)+gy*Math.cos(o);
+  if(Math.hypot(sx,sy)<0.25)return;
+  const roll=-Math.atan2(sx,-sy)/D2R;
+  tilt.roll=tilt.zero==null?roll:tilt.roll*0.65+roll*0.35;if(tilt.zero==null)tilt.zero=roll;
+}
+function tiltStart(){
+  tilt.on=true;tilt.got=false;tilt.zero=null;addEventListener('deviceorientation',onOri);document.body.classList.add('tilt');$('#mTilt').textContent='傾斜軚：開';
+  toast('好似揸軚盤咁打側部手機扭軚');
+  setTimeout(()=>{if(tilt.on&&!tilt.got){tiltStop();toast('收唔到感應器：Claude 入面用唔到，請用 GitHub Pages 版','bad',5200)}},1500);
+}
+function tiltStop(){tilt.on=false;removeEventListener('deviceorientation',onOri);document.body.classList.remove('tilt');$('#mTilt').textContent='傾斜軚';ped.t=0}
+function tiltToggle(){
+  if(tilt.on)return tiltStop();
+  const DO=window.DeviceOrientationEvent;
+  if(!DO){toast('呢部機唔支援傾斜感應','bad');return}
+  if(typeof DO.requestPermission==='function')DO.requestPermission().then(r=>r==='granted'?tiltStart():toast('用唔到動作感應（Claude 入面會封鎖），請用 GitHub Pages 版','bad',5200)).catch(()=>toast('呢度攞唔到感應權限，請用 GitHub Pages 版','bad',5200));
+  else tiltStart();
+}
+const views=['split','car','top'],vName={split:'分屏',car:'車內',top:'俯視'};
+function cycleView(d){opt.view=views[(views.indexOf(opt.view)+d+3)%3];save();applyView();$('#mView').textContent=vName[opt.view];toast('視角：'+vName[opt.view])}
 function pause(on){paused=on;for(const id of['#bPause','#mPause'])$(id).textContent=on?'繼續':'暫停';banner(on?'暫停中 · 撳「繼續」':demo?'示範中 · 撳任何掣接手':'')}
 function rewind(){
   if(opt.exam){toast('考試模式唔可以倒帶','bad');return}
@@ -863,9 +911,8 @@ function rewind(){
 }
 for(const id of['#bPause','#mPause'])$(id).addEventListener('click',()=>pause(!paused));
 for(const id of['#bRew','#mRew'])$(id).addEventListener('click',rewind);
-const views=['split','car','top'],vName={split:'分屏',car:'車內',top:'俯視'};
 function drive(on){
-  document.body.classList.toggle('drive',on);$('#sheet').classList.remove('on');cam.init=false;
+  document.body.classList.toggle('drive',on);if(!on&&tilt.on)tiltStop();$('#sheet').classList.remove('on');cam.init=false;
   $('#mView').textContent=vName[opt.view];
   if(on&&innerHeight>innerWidth&&innerWidth<700)toast('打橫部手機會易揸啲',' ',3200);
 }
@@ -874,7 +921,17 @@ $('#mExit').addEventListener('click',()=>drive(false));
 $('#mReset').addEventListener('click',reset);
 $('#mDemo').addEventListener('click',startDemo);
 $('#mCheck').addEventListener('click',check);
-$('#mView').addEventListener('click',()=>{opt.view=views[(views.indexOf(opt.view)+1)%3];save();applyView();$('#mView').textContent=vName[opt.view]});
+$('#mView').addEventListener('click',()=>cycleView(1));
+$('#mTilt').addEventListener('click',tiltToggle);
+$('#tCal').addEventListener('click',()=>{tilt.zero=tilt.roll;toast('校正咗：而家呢個角度＝軚盤正中')});
+$('#tG').addEventListener('click',()=>setGear(car.gear==='D'?'R':'D'));
+{const b=$('#tT');b.addEventListener('pointerdown',e=>{stopDemo();if(paused)pause(false);ped.t=1;b.classList.add('on');try{b.setPointerCapture(e.pointerId)}catch(_){}e.preventDefault()});
+ for(const ev of['pointerup','pointercancel','lostpointercapture'])b.addEventListener(ev,()=>{ped.t=0;b.classList.remove('on')});b.addEventListener('contextmenu',e=>e.preventDefault())}
+{const fg=$('#fig');let f0=null;
+ fg.addEventListener('pointerdown',e=>{if(e.pointerType!=='touch'||e.target.closest('button'))return;f0={x:e.clientX,y:e.clientY,t:performance.now(),yaw:T?T.yaw:0,pitch:T?T.pitch:0}});
+ fg.addEventListener('pointerup',e=>{if(!f0)return;const dx=e.clientX-f0.x,dy=e.clientY-f0.y,dt=performance.now()-f0.t;
+   if(dt<500&&Math.abs(dx)>70&&Math.abs(dx)/dt>0.35&&Math.abs(dx)>2*Math.abs(dy)){if(T){T.yaw=T.yawT=f0.yaw;T.pitch=f0.pitch}cycleView(dx<0?1:-1)}f0=null});
+ fg.addEventListener('pointercancel',()=>{f0=null})}
 $('#sClose').addEventListener('click',()=>$('#sheet').classList.remove('on'));
 $('#sAgain').addEventListener('click',reset);
 addEventListener('orientationchange',()=>{cam.init=false});
